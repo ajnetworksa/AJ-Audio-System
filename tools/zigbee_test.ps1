@@ -83,7 +83,13 @@ function Backup {
   $n = (Get-ChildItem (Join-Path $dir "jd-tuya") -Recurse -File -ErrorAction SilentlyContinue).Count
   $abSize = if (Test-Path $ab) { (Get-Item $ab).Length } else { 0 }
   Write-Host ("  jd-tuya files: $n   gateway app data: " + $(if ($abSize -gt 1024) { "$abSize bytes" } else { "not available (app does not allow it - the Tuya cloud keeps that part)" }))
-  if ($n -eq 0) { Write-Host "  WARNING: no Tuya Zigbee files copied - stop here and send me files.txt" -ForegroundColor Red; exit 1 }
+  if ($n -eq 0) {
+    # the .jd-tuya folder exists but holds only empty bin/log/temp folders = this gateway was never added to Smart Life
+    # (e.g. P8: GatewayActive=false) -> nothing Tuya-side to back up. Missing folder = something else is wrong -> stop.
+    if ((Get-Content (Join-Path $dir "files.txt") -Raw) -match "\.jd-tuya:") {
+      Write-Host "  Tuya folder is empty: this panel's gateway was never added to Smart Life - nothing Tuya-side to back up." -ForegroundColor Yellow
+    } else { Write-Host "  WARNING: no Tuya Zigbee folder found - stop here and send me files.txt" -ForegroundColor Red; exit 1 }
+  }
   return $dir
 }
 
@@ -95,6 +101,11 @@ function NetBackup([string]$dir) {
   $nb = Join-Path $dir "zigbee_network.json"
   & $z radio --baudrate 115200 ezsp $sock backup $nb 2>&1 | Tee-Object (Join-Path $dir "radio_backup_log.txt") | Out-Null
   if (Test-Path $nb) { Write-Host "  radio network saved: $nb" -ForegroundColor Green }
+  elseif ((Get-Content (Join-Path $dir "radio_backup_log.txt") -Raw -ErrorAction SilentlyContinue) -match "NetworkNotFormed|not formed|not part of a network|NOT_JOINED") {
+    # a radio that never formed a network has nothing to back up - that is fine (no Tuya devices can be lost)
+    "radio had no Zigbee network when backed up (never used) - nothing to restore" | Out-File (Join-Path $dir "no_network.txt") -Encoding utf8
+    Write-Host "  the radio has no Zigbee network yet (never used) - nothing to back up, OK." -ForegroundColor Green
+  }
   else { Write-Host "  radio network backup FAILED - see radio_backup_log.txt (send it to me). Do NOT set up ZHA yet." -ForegroundColor Red }
 }
 
@@ -133,7 +144,7 @@ if ($netbackup) {
   Cfg "--ez zigbee_bridge true --es zigbee_allow any"; Start-Sleep 4
   NetBackup $b.FullName
   Cfg "--es zigbee_allow ha"
-  if (Test-Path (Join-Path $b.FullName "zigbee_network.json")) { Write-Host "OK - now you can add ZHA in Home Assistant (steps in zigbee.md)." -ForegroundColor Green }
+  if ((Test-Path (Join-Path $b.FullName "zigbee_network.json")) -or (Test-Path (Join-Path $b.FullName "no_network.txt"))) { Write-Host "OK - now you can add ZHA in Home Assistant (steps in zigbee.md)." -ForegroundColor Green }
   exit 0
 }
 
@@ -161,7 +172,7 @@ NetBackup $dir
 Cfg "--es zigbee_allow ha"                              # back to: only Home Assistant may connect
 Start-Sleep 2
 $i = Info; Write-Host "bridge: $($i.zigbee_bridge)"
-if (-not (Test-Path (Join-Path $dir "zigbee_network.json"))) {
+if (-not ((Test-Path (Join-Path $dir "zigbee_network.json")) -or (Test-Path (Join-Path $dir "no_network.txt")))) {
   Write-Host "`nThe radio is switched over, but its network is NOT backed up yet - do not add ZHA in Home Assistant yet." -ForegroundColor Red
   Write-Host "Check the error above (Python missing, or the radio did not answer: is Home Assistant/ZHA using this panel already?), then run: zigbee_test.bat -netbackup     (or undo everything: zigbee_test.bat -off)" -ForegroundColor Red
   exit 1
