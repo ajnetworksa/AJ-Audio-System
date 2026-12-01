@@ -13,7 +13,8 @@ public final class Glyph {
     public static final int HOME = 1, ROOMS = 2, SCENES = 3, CLIMATE = 4, MUSIC = 5, SECURITY = 6, APPS = 7, GEAR = 8, BULB = 9, POWER = 10,
             FAN = 11, CURTAIN = 12, SNOW = 13, FLAME = 14, LOCK = 15, UNLOCK = 16, DOOR = 17, MOTION = 18, ALERT = 19, SIGNAL = 20, MENU = 21,
             PLUS = 22, MINUS = 23, PLAY = 24, PAUSE = 25, NEXT = 26, PREV = 27, BACK = 28, SPARK = 29, DROP = 30, SUN = 31, MOON = 32, CLOUD = 33,
-            RAIN = 34, VACUUM = 35, VALVE = 36, TAP = 37, CHECK = 38, CLOSE = 39, SHIELD = 40, THERMO = 41, CHEVRON = 42;
+            RAIN = 34, VACUUM = 35, VALVE = 36, TAP = 37, CHECK = 38, CLOSE = 39, SHIELD = 40, THERMO = 41, CHEVRON = 42,
+            CAMERA = 43, BELL = 44, PHONE = 45, HANGUP = 46, MIC = 47, MIC_OFF = 48, INTERCOM = 49;
 
     private static final Paint s = new Paint(Paint.ANTI_ALIAS_FLAG), f = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path p = new Path();
@@ -112,6 +113,19 @@ public final class Glyph {
             case TAP: c.drawCircle(12, 12, 8.5f, s); c.drawCircle(12, 12, 3.5f, f); break;
             case CHECK: s.setStrokeWidth(2.4f); p.moveTo(5.5f, 12.5f); p.lineTo(10, 17); p.lineTo(18.5f, 7.5f); c.drawPath(p, s); break;
             case CLOSE: s.setStrokeWidth(2.2f); c.drawLine(6.5f, 6.5f, 17.5f, 17.5f, s); c.drawLine(17.5f, 6.5f, 6.5f, 17.5f, s); break;
+            case CAMERA: rr(c, 2.5f, 7, 16, 18, 2.5f); p.moveTo(16, 11); p.lineTo(21.5f, 8); p.lineTo(21.5f, 17); p.lineTo(16, 14); c.drawPath(p, s); break;
+            case BELL: p.moveTo(6, 17); p.lineTo(6, 11); p.cubicTo(6, 7.2f, 8.6f, 4.5f, 12, 4.5f); p.cubicTo(15.4f, 4.5f, 18, 7.2f, 18, 11); p.lineTo(18, 17); p.close();
+                c.drawPath(p, s); c.drawLine(4, 17, 20, 17, s); c.drawLine(12, 2.5f, 12, 4.5f, s); c.drawArc(new RectF(10, 17.5f, 14, 21), 0, 180, false, s); break;
+            case PHONE: case HANGUP:
+                if (type == HANGUP) { c.save(); c.rotate(135, 12, 12); }
+                p.moveTo(6.5f, 3.5f); p.lineTo(9.5f, 3.5f); p.lineTo(11, 8); p.lineTo(8.8f, 9.6f); p.cubicTo(9.8f, 11.8f, 12.2f, 14.2f, 14.4f, 15.2f);
+                p.lineTo(16, 13); p.lineTo(20.5f, 14.5f); p.lineTo(20.5f, 17.5f); p.cubicTo(20.5f, 19.2f, 19.2f, 20.5f, 17.5f, 20.5f);
+                p.cubicTo(10, 20.2f, 3.8f, 14, 3.5f, 6.5f); p.cubicTo(3.5f, 4.8f, 4.8f, 3.5f, 6.5f, 3.5f); p.close(); c.drawPath(p, f);
+                if (type == HANGUP) c.restore();
+                break;
+            case MIC: case MIC_OFF: rr(c, 9, 3, 15, 14, 3); c.drawArc(new RectF(5.5f, 7, 18.5f, 17.5f), 0, 180, false, s); c.drawLine(12, 17.5f, 12, 21, s);
+                if (type == MIC_OFF) { s.setStrokeWidth(2.2f); c.drawLine(4, 4, 20, 20, s); } break;
+            case INTERCOM: rr(c, 5, 2.5f, 19, 21.5f, 2.5f); c.drawCircle(12, 8.5f, 2.6f, s); for (int i = 0; i < 3; i++) c.drawLine(9, 14 + i * 2.2f, 15, 14 + i * 2.2f, s); break;
             default: break;
         }
         c.restore();

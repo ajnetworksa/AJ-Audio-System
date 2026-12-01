@@ -44,7 +44,44 @@ public class Dash {
     public static final String LIGHT = "light", DIMMER = "dimmer", SWITCH = "switch", FAN = "fan", COVER = "cover", CLIMATE = "climate",
             LOCK = "lock", SCENE = "scene", SCRIPT = "script", SENSOR = "sensor", ALARM = "alarm", MEDIA = "media", BUTTON = "button",
             VACUUM = "vacuum", OPENING = "opening", MOTION = "motion", SAFETY = "safety", VALVE = "valve", HEATER = "heater",
-            GATE = "gate";
+            GATE = "gate", CAMERA = "camera";
+    /** AJ Netweb Intercom (C13): ring state, doors, last visitors, door call; readable by every HA user */
+    public static final String DOORBELL = "sensor.ajnetweb_doorbell";
+
+    /**
+     * What this panel's user may see beyond rooms – AJ Netweb Room Access {@code users.<id>.features} (INTEGRATION.md C2).
+     * A missing key keeps the default: cameras of the allowed rooms, doorbell on, every door (behind the owner PIN),
+     * intercom on, notifications of the allowed rooms. Admin users see everything.
+     */
+    public static class Features {
+        public String cameras = "rooms", notifications = "rooms";
+        public Set<String> cameraList;           // when cameras is a list of entity ids
+        public boolean doorStation = true, intercom = true;
+        public Set<Integer> openDoors;           // null = every door
+        static Features from(JSONObject f) {
+            Features x = new Features();
+            if (f == null) return x;
+            Object c = f.opt("cameras");
+            if (c instanceof JSONArray) { x.cameras = "list"; x.cameraList = new HashSet<>(); JSONArray a = (JSONArray) c; for (int i = 0; i < a.length(); i++) x.cameraList.add(a.optString(i)); }
+            else if (c instanceof String && (c.equals("all") || c.equals("rooms") || c.equals("none"))) x.cameras = (String) c;
+            if (f.has("door_station")) x.doorStation = f.optBoolean("door_station", true);
+            if (f.has("intercom")) x.intercom = f.optBoolean("intercom", true);
+            JSONArray od = f.optJSONArray("open_doors");
+            if (od != null) { x.openDoors = new HashSet<>(); for (int i = 0; i < od.length(); i++) x.openDoors.add(od.optInt(i)); }
+            String n = f.optString("notifications", "");
+            if (n.equals("all") || n.equals("rooms") || n.equals("none")) x.notifications = n;
+            return x;
+        }
+        public boolean camera(String id, String area, Set<String> rooms) {
+            switch (cameras) {
+                case "none": return false;
+                case "all": return true;
+                case "list": return cameraList != null && cameraList.contains(id);
+                default: return rooms == null || rooms.contains(area);
+            }
+        }
+        public boolean mayOpen(int door) { return doorStation && (openDoors == null || openDoors.contains(door)); }
+    }
 
     public static class Tile {
         public final String id, kind;
@@ -60,12 +97,16 @@ public class Dash {
         public final List<Tile> tiles = new ArrayList<>();
         /** temperature / humidity sensors and door/window/motion sensors of this room (header and status, not tiles) */
         public final List<String> temps = new ArrayList<>(), hums = new ArrayList<>(), openings = new ArrayList<>(), motions = new ArrayList<>();
+        /** HA camera entities of this room (CCTV & NVR Studio 1.5+ creates them, C12) */
+        public final List<Tile> cameras = new ArrayList<>();
         Room(String id, String name) { this.id = id; this.name = name; }
     }
 
     public final List<Room> rooms = new ArrayList<>();
     public final Map<String, Room> byId = new HashMap<>();
-    public final List<Tile> scenes = new ArrayList<>(), climate = new ArrayList<>(), security = new ArrayList<>(), favs = new ArrayList<>();
+    public final List<Tile> scenes = new ArrayList<>(), climate = new ArrayList<>(), security = new ArrayList<>(), favs = new ArrayList<>(),
+            cameras = new ArrayList<>();
+    public Features feat = new Features();
     public final Map<String, Tile> tiles = new HashMap<>();
     /** door/window/garage, smoke/leak/gas sensors anywhere (live alerts in the header) */
     public final List<String> openings = new ArrayList<>(), safety = new ArrayList<>();
@@ -201,8 +242,10 @@ public class Dash {
         JSONObject me = u == null ? null : u.optJSONObject(ha.userId);
         if (me == null && u != null && !ha.userName.isEmpty())
             for (java.util.Iterator<String> it = u.keys(); it.hasNext(); ) { String k = it.next(); if (k.trim().equalsIgnoreCase(ha.userName.trim())) { me = u.optJSONObject(k); break; } }
-        JSONArray a = me == null ? null : me.optJSONArray("areas");
-        return a == null || a.length() == 0 ? null : me;
+        if (me == null) return null;
+        JSONArray a = me.optJSONArray("areas");
+        // Room & Guest Pass 1.5+: an entry may hold only "features" (whole home, limited features)
+        return (a == null || a.length() == 0) && me.optJSONObject("features") == null ? null : me;
     }
 
     public static Dash build(Ha ha, JSONObject ov, String panelName, String myHostId, String haUser) {
@@ -232,8 +275,10 @@ public class Dash {
 
         JSONObject access = roomAccess(ha);
         if (access != null) {
-            d.allowedRooms = new HashSet<>(list(access, "areas"));
+            List<String> ar = list(access, "areas");
+            if (!ar.isEmpty()) d.allowedRooms = new HashSet<>(ar);
             d.homeRoom = s(access, "home");
+            d.feat = Features.from(access.optJSONObject("features"));
         }
 
         String myArea = s(ov, "area");
@@ -266,6 +311,16 @@ public class Dash {
                 labelsOf(r, lb); labelsOf(device, lb); labelsOf(areaObj.get(area), lb);
                 if (lb.contains("aj_hide")) continue;
                 if (d.restricted && !lb.contains(d.label) && !lb.contains("aj_all")) continue;
+                // cameras (C12): own rule – "all" / a list may reach beyond the allowed rooms
+                if (domain.equals("camera")) {
+                    if (!d.feat.camera(id, area, d.allowedRooms) || roomsHide.contains(area)) continue;
+                    String cn = map(ov, "names", id);
+                    if (cn.isEmpty()) cn = cleanName(s(attrs, "friendly_name"), area.isEmpty() ? "" : areaName.get(area), id);
+                    Tile ct = new Tile(id, CAMERA, cn); ct.area = area;
+                    d.cameras.add(ct);
+                    if (!area.isEmpty() && (d.allowedRooms == null || d.allowedRooms.contains(area))) d.room(area, areaName.get(area)).cameras.add(ct);
+                    continue;
+                }
                 // Room Access: only the allowed rooms (life-safety alarms stay, for the header alert)
                 if (d.allowedRooms != null && !d.allowedRooms.contains(area)) {
                     if (domain.equals("binary_sensor") && isSafety(dc)) d.safety.add(id);
@@ -332,8 +387,9 @@ public class Dash {
         });
         for (java.util.Iterator<Room> it = d.rooms.iterator(); it.hasNext(); ) {
             Room r = it.next();
-            if (roomsHide.contains(r.id) || (r.tiles.isEmpty() && r.temps.isEmpty())) { it.remove(); d.byId.remove(r.id); }
+            if (roomsHide.contains(r.id) || (r.tiles.isEmpty() && r.temps.isEmpty() && r.cameras.isEmpty())) { it.remove(); d.byId.remove(r.id); }
         }
+        Collections.sort(d.cameras, (a, b) -> a.name.compareToIgnoreCase(b.name));
         d.mine = myArea.isEmpty() ? null : d.byId.get(myArea);
         // Home tiles: owner's choice, else this room first, then the rest of the home
         List<String> fav = list(ov, "favs");

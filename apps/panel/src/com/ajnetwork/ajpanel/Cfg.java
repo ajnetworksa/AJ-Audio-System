@@ -152,4 +152,5 @@ public class Cfg {
     }
 
     public SharedPreferences.Editor edit() { return p.edit(); }
+    public SharedPreferences prefs() { return p; }
 }

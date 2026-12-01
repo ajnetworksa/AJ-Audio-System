@@ -314,6 +314,32 @@ public class HaTest {
         check(Dash.build(ha, null, "Living room", "x", "").allowedRooms == null, "admin sees the whole home");
         ha.userAdmin = false;
 
+        // cameras (C12) + per-panel features (C2, Room & Guest Pass 1.5): camera.* entities with areas, features filter
+        ha.entities.put(Mock.o("entity_id", "camera.kitchen_cam", "area_id", "kitchen", "platform", "mjpeg"));
+        ha.entities.put(Mock.o("entity_id", "camera.garden", "area_id", "living_room", "platform", "mjpeg"));
+        ha.entities.put(Mock.o("entity_id", "camera.hidden_cam", "area_id", "kitchen", "platform", "mjpeg", "labels", Mock.a("aj_hide")));
+        ha.states.put("camera.kitchen_cam", Mock.st("camera.kitchen_cam", "idle", Mock.o("friendly_name", "Kitchen Cam")));
+        ha.states.put("camera.garden", Mock.st("camera.garden", "idle", Mock.o("friendly_name", "Garden")));
+        ha.states.put("camera.hidden_cam", Mock.st("camera.hidden_cam", "idle", Mock.o("friendly_name", "Hidden")));
+        Dash c0 = Dash.build(ha, null, "Living room", "x", "");          // room access u1 = kitchen + garage
+        List<String> cs = new ArrayList<>(); for (Dash.Tile t : c0.cameras) cs.add(t.id + "=" + t.name);
+        check(cs.equals(Collections.singletonList("camera.kitchen_cam=Cam")) && c0.byId.get("kitchen").cameras.size() == 1, "cameras of the allowed rooms only, aj_hide respected, room name dropped: " + cs);
+        check(c0.feat.doorStation && c0.feat.intercom && c0.feat.mayOpen(2) && "rooms".equals(c0.feat.notifications), "no features key = defaults");
+        ha.states.put("sensor.ajnetweb_room_access", Mock.st("sensor.ajnetweb_room_access", "1", Mock.o("users", Mock.o("u1", Mock.o("areas", Mock.a("kitchen"), "home", "kitchen",
+                "features", Mock.o("cameras", "all", "door_station", true, "open_doors", Mock.a(1), "intercom", false, "notifications", "none"))))));
+        Dash c1 = Dash.build(ha, null, "Living room", "x", "");
+        List<String> cs1 = new ArrayList<>(); for (Dash.Tile t : c1.cameras) cs1.add(t.id);
+        check(cs1.equals(Arrays.asList("camera.kitchen_cam", "camera.garden")) && c1.byId.get("living_room") == null, "cameras: all = beyond the allowed rooms (but no room page for them): " + cs1);
+        check(c1.feat.mayOpen(1) && !c1.feat.mayOpen(2) && !c1.feat.intercom && "none".equals(c1.feat.notifications), "features: open_doors, intercom, notifications");
+        ha.states.put("sensor.ajnetweb_room_access", Mock.st("sensor.ajnetweb_room_access", "1", Mock.o("users", Mock.o("u1", Mock.o(
+                "features", Mock.o("cameras", Mock.a("camera.garden"), "door_station", false))))));
+        Dash c2 = Dash.build(ha, null, "Living room", "x", "");
+        List<String> cs2 = new ArrayList<>(); for (Dash.Tile t : c2.cameras) cs2.add(t.id);
+        check(c2.allowedRooms == null && cs2.equals(Collections.singletonList("camera.garden")) && !c2.feat.doorStation && !c2.feat.mayOpen(1), "features without areas = whole home, camera list, no door station: " + cs2);
+        ha.states.put("sensor.ajnetweb_room_access", Mock.st("sensor.ajnetweb_room_access", "1", Mock.o("users", Mock.o("u1", Mock.o("features", Mock.o("cameras", "none"))))));
+        check(Dash.build(ha, null, "Living room", "x", "").cameras.isEmpty(), "cameras none");
+        ha.states.remove("sensor.ajnetweb_room_access");
+
         // misc
         check(Ha.wsUrl("http://192.168.8.5:8123/").equals("ws://192.168.8.5:8123/api/websocket") && Ha.wsUrl("192.168.8.5").equals("ws://192.168.8.5:8123/api/websocket") && Ha.wsUrl("https://ha.example.com").equals("wss://ha.example.com/api/websocket"), "wsUrl");
         check(Skin.pick("auto", "above_horizon") == Skin.PEARL && Skin.pick("auto", "below_horizon") == Skin.GRAPHITE && Skin.pick("graphite", "above_horizon") == Skin.GRAPHITE && Skin.pick("pearl", null) == Skin.PEARL, "Skin.pick");

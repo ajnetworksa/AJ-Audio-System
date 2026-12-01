@@ -27,7 +27,7 @@ import static com.ajnetwork.ajpanel.Kit.*;
  */
 public final class Nav {
     private Nav() { }
-    public static final int HOME = 0, ROOMS = 1, SCENES = 2, CLIMATE = 3, MUSIC = 4, SECURITY = 5, APPS = 6;
+    public static final int HOME = 0, ROOMS = 1, SCENES = 2, CLIMATE = 3, MUSIC = 4, SECURITY = 5, APPS = 6, CAMERAS = 7, DOOR = 8;
     public interface Go { void page(int p); }
 
     /** sizes for this screen (1280×800 design units); call before building any dashboard-style view */
@@ -60,17 +60,27 @@ public final class Nav {
         logo.setOnClickListener(v -> go.page(HOME));
         float hU = a.getResources().getDisplayMetrics().heightPixels / Kit.k;
         boolean small = hU < 760;
-        int[][] items = {{HOME, Glyph.HOME}, {ROOMS, Glyph.ROOMS}, {SCENES, Glyph.SCENES}, {CLIMATE, Glyph.CLIMATE}, {MUSIC, Glyph.MUSIC}, {SECURITY, Glyph.SECURITY}, {APPS, Glyph.APPS}};
-        String[] keys = {"home", "rooms", "scenes", "climate", "music", "security", "apps"};
+        int[][] items = {{HOME, Glyph.HOME}, {ROOMS, Glyph.ROOMS}, {SCENES, Glyph.SCENES}, {CLIMATE, Glyph.CLIMATE}, {MUSIC, Glyph.MUSIC},
+                {CAMERAS, Glyph.CAMERA}, {DOOR, Glyph.INTERCOM}, {SECURITY, Glyph.SECURITY}, {APPS, Glyph.APPS}};
+        String[] keys = {"home", "rooms", "scenes", "climate", "music", "cameras", "door", "security", "apps"};
+        List<Integer> show = new ArrayList<>();
         for (int i = 0; i < items.length; i++) {
             int pg = items[i][0];
             if (pg == CLIMATE && d.climate.isEmpty() && !hasTemps(d)) continue;
             if (pg == SECURITY && d.security.isEmpty() && d.openings.isEmpty() && d.safety.isEmpty()) continue;
             if (pg == APPS && launchable(a).isEmpty()) continue;
+            if (pg == CAMERAS && d.cameras.isEmpty()) continue;
+            if (pg == DOOR && !hasDoor(d)) continue;
+            show.add(i);
+        }
+        // up to 9 pages: items shrink so logo, pages and Settings always fit the rail
+        int itemH = Math.max(54, Math.min(small ? 70 : 76, (int) ((hU - 46 - 68 - 76) / Math.max(1, show.size())) - 6));
+        for (int i : show) {
+            int pg = items[i][0];
             Item it = new Item(a, items[i][1], Lang.s(keys[i]));
             it.sel(pg == selected);
             it.setOnClickListener(v -> go.page(pg));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(u(88), u(small ? 70 : 76)); p.bottomMargin = u(6);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(u(88), u(itemH)); p.bottomMargin = u(6);
             n.addView(it, p);
             n.setTag(n.getTag() == null ? new HashMap<Integer, Item>() : n.getTag());
             @SuppressWarnings("unchecked") Map<Integer, Item> map = (Map<Integer, Item>) n.getTag();
@@ -90,6 +100,16 @@ public final class Nav {
     }
 
     static boolean hasTemps(Dash d) { for (Dash.Room r : d.rooms) if (!r.temps.isEmpty()) return true; return false; }
+    /** Door page: the AJ Netweb door station is there and this panel may see it, or room calls are possible */
+    static boolean hasDoor(Dash d) {
+        PanelService s = PanelService.instance;
+        DashHub hub = s == null ? null : s.hub;
+        Ha ha = hub == null ? null : hub.ha;
+        boolean bell = ha != null && ha.state(Dash.DOORBELL) != null && d.feat.doorStation;
+        DoorApi api = hub == null ? null : hub.door;
+        boolean talk = api != null && api.available && d.feat.intercom && api.allows("intercom");
+        return bell || talk;
+    }
 
     /** apps for the Apps page: everything with a launcher icon except Android's own tools (YouTube first) */
     public static List<ResolveInfo> launchable(Context c) {
@@ -122,11 +142,11 @@ public final class Nav {
                 c.drawRoundRect(0, 0, W, H, uf(20), uf(20), p); p.setShader(null);
             }
             int col = sel ? skin.accent : skin.sub;
-            float g = uf(28);
+            float g = Math.min(uf(28), H * 0.37f);
             Glyph.draw(c, glyph, (W - g) / 2, H * 0.5f - g + uf(2), g, col);
             t.setColor(col); t.setTypeface(sel ? BOLD : MED);
             CharSequence s = android.text.TextUtils.ellipsize(label, t, W - uf(6), android.text.TextUtils.TruncateAt.END);
-            c.drawText(s, 0, s.length(), (W - t.measureText(s, 0, s.length())) / 2, H * 0.5f + uf(22), t);
+            c.drawText(s, 0, s.length(), (W - t.measureText(s, 0, s.length())) / 2, Math.min(H * 0.5f + uf(22), H - uf(6)), t);
         }
     }
 

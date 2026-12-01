@@ -118,3 +118,11 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - **Survey**: site button (new / rename + customer + notes / delete / open) and floor button (add / plan image or PDF / width-area-walls / rename / delete); chips Wi-Fi scan · Noise · Heat map · Targets; plan with pinch-zoom; tap = measure here → spot dialog (coverage per target, networks heard, test device, quietest channel, Wi-Fi; Measure again / Note / Delete); long-press = mark coordinator / existing router; summary line with ★ suggestions.
 - **Network**: ZHA (HA address + long-lived token), Zigbee2MQTT (frontend address + optional token, up to 3), network cards (channel, PAN, coordinator, channel use, health lines, *Survey this network*, *Network map* for Z2M, device list weakest first → tap = test device).
 - **Report**: summary + advice preview, *Save PDF report…*, *Share*, *Export survey data (JSON)*.
+
+## J. Cameras, door station, bell (AJ Panel 0.10 / 0.11, 2026-12-01)
+- **Rail:** Home · Rooms · Scenes · Climate · Music · **Cameras** (only with cameras for this panel) · **Door** (door station or intercom) · Security · Apps · Settings. Items shrink so up to 9 pages fit.
+- **Cameras page:** grid of stills (10 s refresh, name at the bottom); tap = full screen live (MJPEG), ✕ or Back closes. A room page shows that room's cameras first (double width).
+- **Ring popup (CallActivity):** full screen over any app: bell + "<station> is at the door", time / "Answered by …", big picture (live camera or ring snapshot), buttons: **Open <door>** (green, one per allowed door, owner PIN), **Close**. 0.11 adds **Answer** (talk) and **Hang up**. Two-tone ring every 2.5 s for up to 30 s.
+- **Door page:** DOORS (Open buttons + result line), LAST VISITORS (snapshot cards "station · 5 min ago"); 0.11: PANELS (other panels, Call).
+- **Bell chip** (header, right): count of unread (accent) – sheet: alarms first, then HA notifications and doorbell rings, newest first, "Mark all read".
+

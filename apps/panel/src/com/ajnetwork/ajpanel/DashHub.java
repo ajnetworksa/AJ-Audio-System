@@ -26,6 +26,9 @@ public class DashHub implements Ha.Listener {
     private final CopyOnWriteArrayList<L> listeners = new CopyOnWriteArrayList<>();
     public volatile Ha ha;
     public volatile Dash dash = new Dash();
+    /** AJ Netweb Intercom panel route (C13): open doors, door calls, room calls; null without HA token */
+    public volatile DoorApi door;
+    private String lastBell = "";
     private final Runnable rebuild = this::rebuildNow;
 
     DashHub(PanelService svc, Cfg cfg) { this.svc = svc; this.cfg = cfg; }
@@ -41,18 +44,40 @@ public class DashHub implements Ha.Listener {
         Ha cur = ha;
         if (cur != null && cur.sig().equals(want)) return;
         if (cur != null) { cur.removeListener(this); cur.stop(); ha = null; Log.i("ha: stopped"); }
+        DoorApi da = door; if (da != null) { da.stop(); door = null; }
         if (!want.isEmpty()) {
             Ha h = new Ha(url, tok, cfg.hostId(), main::post);
             h.addListener(this);
             ha = h;
             h.start();
+            String host = h.host();
+            if (!host.isEmpty()) { DoorApi d = new DoorApi(host, tok); d.addListener(this::onDoorEvent); door = d; d.start(); }
             Log.i("ha: connecting to " + Ha.wsUrl(url));
         }
         rebuildNow();
         fire(Ha.STATUS, null);
     }
 
-    void stop() { Ha h = ha; if (h != null) { h.removeListener(this); h.stop(); } ha = null; }
+    void stop() { Ha h = ha; if (h != null) { h.removeListener(this); h.stop(); } ha = null; DoorApi d = door; if (d != null) d.stop(); door = null; }
+
+    /** events from the Intercom panel route (background thread) – room calls are handled by CallActivity */
+    private void onDoorEvent(JSONObject ev) {
+        main.post(() -> {
+            CallActivity.onDoorEvent(svc, ev);
+            fire("door", ev.optString("event"));
+        });
+    }
+
+    /** doorbell sensor changed: ring popup on this panel (if Room Access lets it see the door station) */
+    private void bell(Ha h) {
+        String st = h.stateOf(Dash.DOORBELL);
+        String rang = h.attrs(Dash.DOORBELL).optString("rang_at");
+        if ("ringing".equals(st) && dash.feat.doorStation && !rang.equals(lastBell)) {
+            lastBell = rang;
+            Log.i("doorbell: ringing (" + h.attrs(Dash.DOORBELL).optString("station") + ")");
+            CallActivity.ring(svc);
+        }
+    }
 
     @Override public void onHa(String what, String id) {
         Ha h = ha;
@@ -64,6 +89,7 @@ public class DashHub implements Ha.Listener {
                 // a new entity → rebuild (only once the full state list is in; before that every event looked "new")
                 if (h.connected && id != null && !dash.seen.contains(id) && id.indexOf('.') > 0) later();
                 if (Dash.ROOM_ACCESS.equals(id)) later();   // AJ Netweb Room Access changed what this panel may show
+                if (Dash.DOORBELL.equals(id)) bell(h);
                 fire(what, id); return;
             default: fire(what, id);
         }

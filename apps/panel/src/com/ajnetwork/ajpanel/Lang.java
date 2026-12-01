@@ -118,6 +118,46 @@ public final class Lang {
         t("enter_pin", "Enter PIN", "أدخل الرمز");
         t("wrong_pin", "Wrong PIN", "رمز خاطئ");
         t("cancel", "Cancel", "إلغاء");
+        // cameras, door station, intercom, notifications (0.10 / 0.11)
+        t("cameras", "Cameras", "الكاميرات");
+        t("door", "Door", "الباب");
+        t("door_station", "Door station", "محطة الباب");
+        t("intercom", "Intercom", "الاتصال الداخلي");
+        t("no_cameras", "No cameras for this panel", "لا توجد كاميرات لهذه الشاشة");
+        t("camera_offline", "Camera not available", "الكاميرا غير متاحة");
+        t("live", "LIVE", "مباشر");
+        t("ringing", "is at the door", "عند الباب");
+        t("doorbell", "Doorbell", "جرس الباب");
+        t("answer", "Answer", "رد");
+        t("reject", "Reject", "رفض");
+        t("hang_up", "Hang up", "إنهاء");
+        t("open_door", "Open %s", "فتح %s");
+        t("door_opened", "%s opened", "تم فتح %s");
+        t("door_failed", "Could not open – try again", "تعذر الفتح – حاول مرة أخرى");
+        t("answered_by", "Answered by %s", "رد عليه %s");
+        t("talking", "Talking…", "جارٍ التحدث…");
+        t("connecting_call", "Connecting…", "جارٍ الاتصال…");
+        t("call_failed", "Call could not start", "تعذر بدء المكالمة");
+        t("no_talk", "Talking is not available – the door station needs Intercom 1.10+", "التحدث غير متاح – تحتاج محطة الباب إلى الإصدار 1.10 أو أحدث");
+        t("mic_off", "Mic off", "الميكروفون مغلق");
+        t("mute", "Mute", "كتم");
+        t("calling", "Calling…", "جارٍ الاتصال…");
+        t("incoming_call", "is calling", "يتصل بك");
+        t("call", "Call", "اتصال");
+        t("no_displays", "No other panels online", "لا توجد شاشات أخرى متصلة");
+        t("busy", "Busy", "مشغول");
+        t("dnd", "Do not disturb", "عدم الإزعاج");
+        t("available", "Available", "متاح");
+        t("last_visitors", "LAST VISITORS", "آخر الزوار");
+        t("no_visitors", "No visitors yet", "لا يوجد زوار بعد");
+        t("doors", "DOORS", "الأبواب");
+        t("panels", "PANELS", "الشاشات");
+        t("notifications", "Notifications", "الإشعارات");
+        t("no_notifications", "No notifications", "لا توجد إشعارات");
+        t("mark_read", "Mark all read", "تحديد الكل كمقروء");
+        t("just_now", "just now", "الآن");
+        t("min_ago", "%d min ago", "منذ %d دقيقة");
+        t("h_ago", "%d h ago", "منذ %d ساعة");
         t("no_apps", "No apps", "لا توجد تطبيقات");
         t("welcome", "Welcome", "أهلاً وسهلاً");
         t("humidity", "Humidity", "الرطوبة");
@@ -243,6 +283,7 @@ public final class Lang {
         return ar ? v[1] : v[0];
     }
     public static String f(String key, int n) { return String.format(Locale.US, s(key), n); }
+    public static String fs(String key, String v) { return String.format(Locale.US, s(key), v); }
 
     /** locale for day and month names; Latin digits */
     public static Locale locale() { return ar ? Locale.forLanguageTag("ar-SA-u-nu-latn") : Locale.UK; }

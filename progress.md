@@ -58,6 +58,14 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-01
+- **AJ Panel 0.10.0 – cameras, door station, bell, per-panel features (INTEGRATION.md C2, C12–C14, O13 part 1).** Uses what the AJ Netweb add-ons now publish:
+  - **Cameras** page + each room's cameras on its room page: HA `camera.*` entities (CCTV & NVR Studio 1.5, option `ha_camera_entities`), stills via `/api/camera_proxy/…` every 10 s, tap = full-screen live MJPEG (`/api/camera_proxy_stream/…`), all with the panel's own HA token – no camera passwords on panels.
+  - **Door ring popup** over any app when `sensor.ajnetweb_doorbell` rings: station, live camera (or the ring snapshot), ring tone, **Open** per allowed door (owner PIN), closes when the ring ends / another screen answered / after `show_seconds`. **Door** page: doors with Open, last visitors with snapshots.
+  - **Bell** in the header: unread count + list of HA notifications (`persistent_notification/subscribe`), doorbell rings and active alarms; "Mark all read" per panel.
+  - **Per-panel features** from Room Access (`users.<id>.features`): cameras all/rooms/list/none, door_station, open_doors, intercom, notifications; an entry with only `features` = whole home. Doors open through the Intercom panel route (`:8091/api/panel/door/open`, add-on checks `open_doors` too) or the `input_button.ajnetweb_open_door_<n>` helper on older add-ons.
+  - Rail fits up to 9 pages (items shrink). JVM test: +6 checks (cameras, features).
+
 ### 2026-11-26
 - **S10A radio flash (D-029): radio silent afterwards.** EmberZNet 7.5.2 NCP (Lidl/TYZS4 build, 115200 RTS/CTS) uploaded through the stock bootloader (208 kB accepted), but the radio sends 0 bytes to every probe (EZSP 3 bauds, bootloader, CPC, Spinel, router; RTS/CTS on and off), also after a power cut → needs SWD (cover open, ST-Link/J-Link). Panel works; no other panel gets flashed until the S10A was read over SWD. `zigbee_fw.bat -identify` added.
 - S10A_EN (192.168.8.60) chosen as the radio-firmware test panel. `zigbee_test -on` there: gateway disabled, bridge up, but the network backup failed – the Python venv still pointed to the old project folder (BUG-038/FIX-036, scripts rebuild it now). After moving the old venv aside: `zigbee_fw` probe = EZSP v7 / EmberZNet 6.5.0 build 188, **Gecko bootloader 1.8 present**, EFR32 (micro 24), network backed up. Next: module photo → pick the image.

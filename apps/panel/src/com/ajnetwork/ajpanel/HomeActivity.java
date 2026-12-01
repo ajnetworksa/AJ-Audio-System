@@ -48,8 +48,8 @@ import static com.ajnetwork.ajpanel.Kit.*;
  * Graphite / pearl look (auto by sun), English / Arabic (RTL), owner name, PINs, screensaver.
  * Everything is drawn by a few custom Views; a state change redraws only the tiles of that entity.
  */
-public class HomeActivity extends Activity implements DashHub.L, PanelService.Listener, Tiles.Host, Tiles.WeatherSource {
-    private static final int HOME = 0, ROOMS = 1, SCENES = 2, CLIMATE = 3, MUSIC = 4, SECURITY = 5, APPS = 6, ROOM = 10;
+public class HomeActivity extends Activity implements DashHub.L, PanelService.Listener, Tiles.Host, Tiles.WeatherSource, Media.Source {
+    private static final int HOME = 0, ROOMS = 1, SCENES = 2, CLIMATE = 3, MUSIC = 4, SECURITY = 5, APPS = 6, CAMERAS = 7, DOOR = 8, ROOM = 10;
     private int page = HOME; private String roomId = ""; private boolean scenesAll;
     private Cfg cfg;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -212,6 +212,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             case CLIMATE: title = Lang.s("climate"); break;
             case SECURITY: title = Lang.s("security"); break;
             case APPS: title = Lang.s("apps"); break;
+            case CAMERAS: title = Lang.s("cameras"); status = d.cameras.size() + ""; break;
+            case DOOR: title = Lang.s("door_station"); break;
             default: {
                 title = d.mine != null ? d.mine.name : !owner.isEmpty() ? owner : Lang.s("home");
                 if (d.mine == null && !owner.isEmpty()) owner = "";
@@ -237,6 +239,12 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             if (!al.isEmpty()) addChip(Glyph.ALERT, Lang.s("alarm_chip") + " · " + nameOf(a, al.get(0)), skin.dangerBg, skin.danger);
             if (op.size() == 1) addChip(Glyph.ALERT, nameOf(a, op.get(0)) + " · " + Lang.s("open"), skin.dangerBg, skin.danger);
             else if (op.size() > 1) addChip(Glyph.ALERT, Lang.f("open_n", op.size()), skin.dangerBg, skin.danger);
+        }
+        if (hub != null && hub.ha != null && hub.ha.connected && !"none".equals(d.feat.notifications)) {
+            int n = unreadNotes();
+            View b = addChip(Glyph.BELL, n > 0 ? String.valueOf(n) : "", n > 0 ? skin.accentBg0 : skin.chip, n > 0 ? skin.accent : skin.chipText);
+            b.setContentDescription(Lang.s("notifications"));
+            b.setOnClickListener(v -> notesSheet());
         }
         if (cfg.zigbeeBridge()) {
             boolean ok = ZigbeeBridge.status.startsWith("connected");
@@ -275,6 +283,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             case CLIMATE: buildClimate(); break;
             case SECURITY: buildSecurity(); break;
             case APPS: buildApps(); break;
+            case CAMERAS: buildCameras(); break;
+            case DOOR: buildDoor(); break;
             default: page = HOME; buildHome();
         }
         markNav();
@@ -414,8 +424,9 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         col.addView(bar, new LinearLayout.LayoutParams(-1, u(44)));
         int cols = wide() ? 4 : 3;
         Flow f = new Flow(this, cols, 210, 14);
+        for (Dash.Tile c : r.cameras) f.addView(cameraCard(c), new Flow.Span(2));
         for (Dash.Tile t : r.tiles) f.addView(tile(t), new Flow.Span(t.kind.equals(Dash.CLIMATE) && cols >= 4 ? 1 : 1));
-        if (r.tiles.isEmpty()) { col.addView(emptyText("no_devices"), new LinearLayout.LayoutParams(-1, -1)); content.addView(col); return; }
+        if (r.tiles.isEmpty() && r.cameras.isEmpty()) { col.addView(emptyText("no_devices"), new LinearLayout.LayoutParams(-1, -1)); content.addView(col); return; }
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, 0, 1); fp.topMargin = u(14);
         col.addView(scroll(f), fp);
         content.addView(col);
@@ -510,6 +521,157 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (c.equals("play_pause")) s.playPause(); else s.groupCmd(c);
     }
 
+    // =================================================================================== cameras (C12) + door station (C13)
+    private View cameraCard(Dash.Tile c) {
+        Media.Still v = new Media.Still(this, this, "/api/camera_proxy/" + c.id, c.name, 10_000).liveDot(false);
+        v.setOnClickListener(x -> openLive(c.id, c.name));
+        return v;
+    }
+
+    private void buildCameras() {
+        Dash d = dash();
+        if (d.cameras.isEmpty()) { showEmpty("no_cameras"); return; }
+        int cols = d.cameras.size() == 1 ? 1 : wide() ? 3 : 2;
+        Flow f = new Flow(this, cols, d.cameras.size() == 1 ? 560 : cols == 3 ? 230 : 260, 14);
+        for (Dash.Tile c : d.cameras) f.addView(cameraCard(c), new Flow.Span(1));
+        content.addView(scroll(f));
+    }
+
+    /** full-screen live picture of one HA camera (MJPEG through camera_proxy_stream, with this panel's token) */
+    private void openLive(String camera, String title) {
+        overlay.removeAllViews();
+        FrameLayout full = new FrameLayout(this);
+        full.setBackgroundColor(0xFF000000); full.setClickable(true);
+        full.addView(new Media.Live(this, this, camera), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(u(28), u(20), u(28), 0);
+        TextView t = tv(this, title, 22, 0xFFFFFFFF, MED); t.setShadowLayer(uf(6), 0, 0, 0xAA000000);
+        bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout x = roundBtn(Glyph.CLOSE); x.setOnClickListener(v -> closeSheet());
+        bar.addView(x, new LinearLayout.LayoutParams(u(56), u(56)));
+        full.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        overlay.addView(full, new FrameLayout.LayoutParams(-1, -1));
+        sheetRefresh = null;
+    }
+
+    private void buildDoor() {
+        Ha a = ha(); Dash d = dash();
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        boolean any = false;
+        if (a.state(Dash.DOORBELL) != null && d.feat.doorStation) {
+            any = true;
+            JSONObject at = a.attrs(Dash.DOORBELL);
+            DashHub hub = hub(); DoorApi api = hub == null ? null : hub.door;
+            JSONArray doors = at.optJSONArray("doors");
+            List<String> names = new ArrayList<>(); List<int[]> nums = new ArrayList<>(); List<String> btns = new ArrayList<>();
+            for (int i = 0; doors != null && i < doors.length(); i++) {
+                JSONObject dr = doors.optJSONObject(i); if (dr == null) continue;
+                int n = dr.optInt("door", 1);
+                if (!d.feat.mayOpen(n) || !CallActivity.apiAllowsDoor(api, n)) continue;
+                names.add(dr.optString("name", "Door " + n)); nums.add(new int[]{n}); btns.add(dr.optString("button"));
+            }
+            if (!names.isEmpty()) {
+                col.addView(label(Lang.s("doors")));
+                String[] lab = new String[names.size()]; for (int i = 0; i < lab.length; i++) lab[i] = Lang.fs("open_door", names.get(i));
+                TextView res = tv(this, "", 15, skin.sub, MED);
+                View row = buttons(lab, i -> withPin(Cfg.OWNER, () -> {
+                    res.setTextColor(skin.sub); res.setText(Lang.s("connecting"));
+                    CallActivity.openDoor(nums.get(i)[0], btns.get(i), ok -> { res.setTextColor(ok ? skin.ok : skin.danger); res.setText(ok ? Lang.fs("door_opened", names.get(i)) : Lang.s("door_failed")); });
+                }));
+                row.setPadding(0, 0, 0, 0);
+                col.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                res.setPadding(0, u(10), 0, 0);
+                col.addView(res);
+            }
+            col.addView(label(Lang.s("last_visitors")));
+            JSONArray lv = at.optJSONArray("last_visitors");
+            if (lv == null || lv.length() == 0) col.addView(line(Lang.s("no_visitors")));
+            else {
+                Flow f = new Flow(this, wide() ? 4 : 3, 190, 14);
+                for (int i = 0; i < lv.length() && i < 12; i++) {
+                    JSONObject v = lv.optJSONObject(i); if (v == null) continue;
+                    String when = ago(v.optString("at"));
+                    String tl = v.optString("station", Lang.s("doorbell")) + (when.isEmpty() ? "" : " · " + when);
+                    f.addView(new Media.Still(this, this, v.optString("snapshot"), tl, 0), new Flow.Span(1));
+                }
+                col.addView(f);
+            }
+        }
+        any |= intercomSection(col);
+        if (!any) { showEmpty("no_devices"); return; }
+        content.addView(scroll(col));
+    }
+    /** 0.11: other panels to call */
+    private boolean intercomSection(LinearLayout col) { return false; }
+
+    /** "5 min ago" for an ISO time from Home Assistant */
+    private static String ago(String iso) {
+        try {
+            long t = CallActivity.parseIso(iso).getTime(), d = (System.currentTimeMillis() - t) / 60_000;
+            if (d < 1) return Lang.s("just_now");
+            if (d < 60) return Lang.f("min_ago", (int) d);
+            if (d < 24 * 60) return Lang.f("h_ago", (int) (d / 60));
+            return new SimpleDateFormat("d MMM HH:mm", Lang.locale()).format(new Date(t));
+        } catch (Exception e) { return ""; }
+    }
+
+    // =================================================================================== notifications (bell, C14)
+    /** one line of the bell list */
+    private static final class Note {
+        final long at; final int glyph; final String title, text; final boolean alarm;
+        Note(long at, int glyph, String title, String text, boolean alarm) { this.at = at; this.glyph = glyph; this.title = title; this.text = text; this.alarm = alarm; }
+    }
+    private List<Note> notes() {
+        Ha a = ha(); Dash d = dash();
+        List<Note> l = new ArrayList<>();
+        for (String id : d.alarmsNow(a)) l.add(new Note(System.currentTimeMillis(), Glyph.ALERT, Lang.s("alarm_chip"), nameOf(a, id), true));
+        for (JSONObject n : a.notes.values()) {
+            long t = 0; try { t = CallActivity.parseIso(n.optString("created_at")).getTime(); } catch (Exception ignored) { }
+            l.add(new Note(t, Glyph.BELL, plain(n.optString("title", "")), plain(n.optString("message", "")), false));
+        }
+        if (d.feat.doorStation) {
+            JSONArray lv = a.attrs(Dash.DOORBELL).optJSONArray("last_visitors");
+            for (int i = 0; lv != null && i < lv.length() && i < 10; i++) {
+                JSONObject v = lv.optJSONObject(i); if (v == null) continue;
+                long t = 0; try { t = CallActivity.parseIso(v.optString("at")).getTime(); } catch (Exception ignored) { }
+                l.add(new Note(t, Glyph.INTERCOM, Lang.s("doorbell"), v.optString("station", ""), false));
+            }
+        }
+        java.util.Collections.sort(l, (x, y) -> x.alarm != y.alarm ? (x.alarm ? -1 : 1) : Long.compare(y.at, x.at));
+        return l.size() > 50 ? l.subList(0, 50) : l;
+    }
+    private int unreadNotes() {
+        long seen = cfg.prefs().getLong("notes_seen", 0); int n = 0;
+        for (Note x : notes()) if (x.alarm || x.at > seen) n++;
+        return n;
+    }
+    /** HA notification text is Markdown – show it plain */
+    private static String plain(String s) {
+        return s.replaceAll("\\[([^\\]]*)\\]\\([^)]*\\)", "$1").replaceAll("[*_`#>]+", "").replaceAll("\\s+", " ").trim();
+    }
+    private void notesSheet() {
+        LinearLayout card = sheetCard(Lang.s("notifications"));
+        List<Note> l = notes();
+        long seen = cfg.prefs().getLong("notes_seen", 0);
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        if (l.isEmpty()) list.addView(line(Lang.s("no_notifications")));
+        for (Note n : l) {
+            LinearLayout row = new LinearLayout(this); row.setPadding(0, u(12), 0, u(12));
+            boolean fresh = n.alarm || n.at > seen;
+            row.addView(new Glyph.V(this, n.glyph, n.alarm ? skin.danger : fresh ? skin.accent : skin.sub), new LinearLayout.LayoutParams(u(26), u(26)));
+            LinearLayout tx = new LinearLayout(this); tx.setOrientation(LinearLayout.VERTICAL); tx.setPaddingRelative(u(14), 0, 0, 0);
+            TextView t1 = tv(this, n.title.isEmpty() ? Lang.s("notifications") : n.title, 17, n.alarm ? skin.danger : skin.text, fresh ? MED : REG);
+            t1.setSingleLine(false); t1.setMaxLines(2); tx.addView(t1);
+            if (!n.text.isEmpty()) { TextView t2 = tv(this, n.text, 15, skin.sub, REG); t2.setSingleLine(false); t2.setMaxLines(3); tx.addView(t2); }
+            if (n.at > 0 && !n.alarm) { TextView t3 = tv(this, ago(new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date(n.at))), 13, skin.muted, REG); tx.addView(t3); }
+            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            list.addView(row);
+        }
+        ScrollView sv = scroll(list);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(u(420), Math.max(u(80), l.size() * u(78)))));
+        card.addView(buttons(new String[]{Lang.s("mark_read")}, i -> { cfg.edit().putLong("notes_seen", System.currentTimeMillis()).apply(); closeSheet(); updateHeader(); }));
+        openSheet(card, null);
+    }
+
     // =================================================================================== live updates
     @Override public void onDash(String what, String id) {
         if (content == null) return;
@@ -522,11 +684,16 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                 if ("sun.sun".equals(id) && needsRebuild()) { build(); return; }
                 if (id != null && headerCares(id)) updateHeaderSoon();
                 if (id != null && id.equals(dash().weather) && clock != null) clock.invalidate();
+                if (Dash.DOORBELL.equals(id)) { updateHeaderSoon(); if (page == DOOR && overlay.getChildCount() == 0) showPage(DOOR); }
                 return;
             }
             case DashHub.REBUILT: case Ha.DATA:
                 if (needsRebuild()) build();
                 else { rebuildNav(); showPage(page); }
+                return;
+            case "door":
+                if ("hello".equals(id) || "intercom_display_updated".equals(id)) rebuildNav();
+                if (page == DOOR && overlay.getChildCount() == 0) showPage(DOOR);
                 return;
             case Ha.EXTRA:
                 if (clock != null) clock.invalidate();

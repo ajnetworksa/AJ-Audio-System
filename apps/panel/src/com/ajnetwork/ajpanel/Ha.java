@@ -25,7 +25,8 @@ public class Ha {
     public interface Reply { void done(boolean ok, Object result, String error); }
 
     /** what = STATUS (connected/lost), STATES (full refresh), STATE (one entity), REGISTRY (areas/devices/entities), DATA (dashboard config), EXTRA (weather/energy) */
-    public static final String STATUS = "status", STATES = "states", STATE = "state", REGISTRY = "registry", DATA = "data", EXTRA = "extra";
+    public static final String STATUS = "status", STATES = "states", STATE = "state", REGISTRY = "registry", DATA = "data", EXTRA = "extra",
+            NOTES = "notes";
 
     private final String url, token;
     private final Executor ui;
@@ -38,7 +39,9 @@ public class Ha {
     private volatile Ws ws;
     private volatile boolean run;
     private Thread thread;
-    private volatile int stateSub = -1;
+    private volatile int stateSub = -1, noteSub = -1;
+    /** HA persistent notifications (WS persistent_notification/subscribe): notification_id → {title, message, created_at} */
+    public final ConcurrentHashMap<String, JSONObject> notes = new ConcurrentHashMap<>();
     private final java.util.Set<Integer> regSubs = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private ScheduledFuture<?> regRefresh;
     private volatile long lastRx;
@@ -77,6 +80,41 @@ public class Ha {
     }
 
     public String sig() { return url + "|" + token.hashCode(); }
+
+    /** ws://host:8123/api/websocket → http://host:8123 (same host, for camera_proxy and /local files) */
+    public String httpBase() {
+        String u = url.replace("/api/websocket", "");
+        return u.startsWith("wss://") ? "https://" + u.substring(6) : u.startsWith("ws://") ? "http://" + u.substring(5) : u;
+    }
+    public String host() { try { return java.net.URI.create(httpBase()).getHost(); } catch (Exception e) { return ""; } }
+
+    /**
+     * GET on Home Assistant's HTTP API with this panel's token (never on the main thread). Used for camera stills
+     * (/api/camera_proxy/camera.x, C12) and the door station snapshots (/local/…). null = not available.
+     */
+    public byte[] getBytes(String path, int timeoutMs) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = open(path, timeoutMs);
+            if (c.getResponseCode() != 200) return null;
+            try (java.io.InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(64 * 1024);
+                byte[] buf = new byte[16384]; int n;
+                while ((n = in.read(buf)) > 0) { b.write(buf, 0, n); if (b.size() > 8 << 20) return null; }
+                return b.toByteArray();
+            }
+        } catch (Exception e) { return null; }
+        finally { if (c != null) c.disconnect(); }
+    }
+    /** an open GET (caller reads + disconnects), e.g. the MJPEG stream /api/camera_proxy_stream/camera.x */
+    public java.net.HttpURLConnection open(String path, int timeoutMs) throws java.io.IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(httpBase() + path).openConnection();
+        c.setConnectTimeout(timeoutMs); c.setReadTimeout(timeoutMs);
+        c.setRequestProperty("Authorization", "Bearer " + token);
+        return c;
+    }
+    /** the token for the AJ Netweb Intercom panel route (same user, C13) – never logged */
+    String token() { return token; }
     public void addListener(Listener l) { listeners.add(l); }
     public void removeListener(Listener l) { listeners.remove(l); }
     private void notify(String what, String id) { ui.execute(() -> { for (Listener l : listeners) l.onHa(what, id); }); }
@@ -129,6 +167,8 @@ public class Ha {
                 // start the reader before asking for anything
                 Thread rd = new Thread(() -> readLoop(w), "ha-read"); rd.setDaemon(true); rd.start();
                 stateSub = send(new JSONObjectX().put("type", "subscribe_events").put("event_type", "state_changed").o, null);
+                notes.clear();
+                noteSub = send(new JSONObjectX().put("type", "persistent_notification/subscribe").o, null);
                 for (String ev : new String[]{"area_registry_updated", "device_registry_updated", "entity_registry_updated", "floor_registry_updated"})
                     regSubs.add(send(new JSONObjectX().put("type", "subscribe_events").put("event_type", ev).o, null));
                 send(new JSONObjectX().put("type", "get_config").o, (ok, r, e) -> { if (ok && r instanceof JSONObject) config = (JSONObject) r; });
@@ -204,6 +244,16 @@ public class Ha {
             JSONObject ns = d.optJSONObject("new_state");
             if (ns == null) states.remove(eid); else states.put(eid, ns);
             notify(STATE, eid);
+        } else if (id == noteSub) {
+            // {"type": "current"|"added"|"updated"|"removed", "notifications": {id: {...}}}
+            String kind = ev.optString("type");
+            JSONObject n = ev.optJSONObject("notifications");
+            if ("current".equals(kind)) notes.clear();
+            if (n != null) for (java.util.Iterator<String> it = n.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if ("removed".equals(kind)) notes.remove(k); else { JSONObject v = n.optJSONObject(k); if (v != null) notes.put(k, v); }
+            }
+            notify(NOTES, null);
         } else if (regSubs.contains(id)) {
             // registries change in bursts (integration reload): fetch once, 3 s after the last change
             synchronized (this) {

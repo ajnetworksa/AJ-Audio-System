@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.ajnetwork.ajpanel" android:versionCode="47" android:versionName="0.9.7">
+    package="com.ajnetwork.ajpanel" android:versionCode="48" android:versionName="0.10.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -37,6 +37,11 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity-alias>
+        <!-- door station ring popup + calls (0.10/0.11): opens over any app when the doorbell rings -->
+        <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTask" android:excludeFromRecents="true"
+            android:taskAffinity="com.ajnetwork.ajpanel.call" android:showWhenLocked="true" android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|locale|layoutDirection"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"/>
         <!-- share this panel's sound (YouTube etc.) with other rooms -->
         <activity android:name=".ShareActivity" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true"/>
