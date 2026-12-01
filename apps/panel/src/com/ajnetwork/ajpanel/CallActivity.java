@@ -27,14 +27,29 @@ import java.util.Locale;
 import static com.ajnetwork.ajpanel.Kit.*;
 
 /**
- * Door station ring popup (INTEGRATION.md C13). Opens by itself over anything (also YouTube, the screensaver) when
- * {@code sensor.ajnetweb_doorbell} goes "ringing" and Room Access lets this panel see the door station:
- * station name, live picture (HA camera via camera_proxy_stream, else the ring snapshot), ring tone,
- * one Open button per door this panel may open (owner PIN when set), Close.
- * Closes when the ring is over (sensor idle), when another screen answered, or after {@code show_seconds}.
+ * Door station ring popup and calls (INTEGRATION.md C13).
+ * <ul>
+ * <li><b>DOOR</b>: opens by itself over anything (also YouTube, the screensaver) when {@code sensor.ajnetweb_doorbell}
+ *   goes "ringing" and Room Access lets this panel see the door station: station name, live picture (HA camera via
+ *   camera_proxy_stream, else the ring snapshot), ring tone, Open per door this panel may open (owner PIN), Close.
+ *   <b>Answer</b> (0.11, Intercom 1.10+): {@code /door/call answer} + WebRTC talk with the station ({@code /door/webrtc},
+ *   go2rtc in HA does the talk-back); Mute, Hang up. Closes when the ring is over, another screen answered, or after
+ *   {@code show_seconds}.</li>
+ * <li><b>IN</b> / <b>OUT</b>: room-to-room calls between panels ({@code /intercom/call|answer|hangup}, events from
+ *   {@code /events}). Audio both ways (+ the other side's video if it sends one).</li>
+ * </ul>
+ * Talk runs in a WebView ({@code assets/rtc.html}, Android's built-in WebRTC – no native library); signalling stays
+ * here. The add-on gets all ICE candidates in the SDP (no trickle). The panel's music is muted here while talking.
  */
 public class CallActivity extends Activity {
     static volatile CallActivity cur;
+    static final String DOOR = "door", IN = "in", OUT = "out";
+    /** an incoming call's offer (too big for an Intent extra on old Androids) */
+    private static volatile JSONObject pendingIncoming;
+    private String mode = DOOR, callId = "", peer = "", toId = "";
+    private boolean talking, muted, connected;
+    private android.webkit.WebView web;
+    private int oldAudioMode = -99; private boolean oldSpeaker;
     private final Handler h = new Handler(Looper.getMainLooper());
     private Cfg cfg;
     private long opened;
@@ -47,14 +62,51 @@ public class CallActivity extends Activity {
     /** doorbell rang: show the popup (or refresh it) */
     static void ring(Context c) {
         CallActivity a = cur;
-        if (a != null && !a.isFinishing()) { a.h.post(a::refresh); a.opened = System.currentTimeMillis(); if (a.ringer != null) a.ringer.restart(); return; }
+        if (a != null && !a.isFinishing()) {
+            if (!DOOR.equals(a.mode)) { Log.i("doorbell: ring while in a room call – not shown"); return; }
+            a.h.post(a::refresh); a.opened = System.currentTimeMillis(); if (a.ringer != null && !a.talking) a.ringer.restart(); return;
+        }
         try { c.startActivity(new Intent(c, CallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
         catch (Exception e) { Log.i("doorbell: cannot show popup: " + e.getMessage()); }
     }
     /** events of the Intercom panel route (main thread) */
     static void onDoorEvent(Context c, JSONObject ev) {
         CallActivity a = cur;
-        if (a != null && "door_call".equals(ev.optString("event"))) a.refresh();
+        String kind = ev.optString("event"), id = ev.optString("call_id");
+        switch (kind) {
+            case "door_call":
+                if (a != null && DOOR.equals(a.mode)) {
+                    if (a.talking && "idle".equals(ev.optString("state"))) a.end(false);   // station hung up / call timed out
+                    else a.refresh();
+                }
+                return;
+            case "intercom_incoming_call": {
+                DashHub hub = hub(); DoorApi api = hub == null ? null : hub.door;
+                if (a != null && (a.talking || !DOOR.equals(a.mode))) {          // busy: tell the caller
+                    if (api != null) new Thread(() -> api.hangup(id, "busy"), "call-busy").start();
+                    return;
+                }
+                pendingIncoming = ev;
+                Log.i("intercom: incoming call from " + ev.optString("from_name"));
+                try { c.startActivity(new Intent(c, CallActivity.class).putExtra("mode", IN).putExtra("call_id", id)
+                        .putExtra("peer", ev.optString("from_name")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception e) { Log.i("intercom: cannot show call: " + e.getMessage()); }
+                return;
+            }
+            case "intercom_call_answered":
+                if (a != null && OUT.equals(a.mode) && id.equals(a.callId)) a.remoteAnswer(ev.optString("sdp_answer"));
+                return;
+            case "intercom_call_ended":
+                if (a != null && !DOOR.equals(a.mode) && id.equals(a.callId)) { Log.i("intercom: call ended (" + ev.optString("reason") + ")"); a.end(false); }
+                return;
+            default:
+        }
+    }
+    /** call another panel (Door page → PANELS → Call) */
+    static void callOut(Context c, String toId, String name) {
+        if (cur != null) return;
+        c.startActivity(new Intent(c, CallActivity.class).putExtra("mode", OUT).putExtra("to_id", toId).putExtra("peer", name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private static DashHub hub() { PanelService s = PanelService.instance; return s == null ? null : s.hub; }
@@ -65,21 +117,30 @@ public class CallActivity extends Activity {
         cfg = new Cfg(this);
         cur = this;
         opened = System.currentTimeMillis();
+        Intent in = getIntent();
+        if (in.hasExtra("mode")) mode = in.getStringExtra("mode");
+        callId = str(in.getStringExtra("call_id")); peer = str(in.getStringExtra("peer")); toId = str(in.getStringExtra("to_id"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN
                 | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN);
         Nav.setup(this);
         Nav.applyLook(cfg);
         build();
-        ringer = new Ringer(); ringer.start();
+        ringer = new Ringer();
+        if (!OUT.equals(mode)) ringer.start();
         h.postDelayed(watch, 1000);
+        if (OUT.equals(mode)) startTalk();
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
     }
+    private static String str(String s) { return s == null ? "" : s; }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); refresh(); }
     @Override protected void onDestroy() {
         if (cur == this) cur = null;
         h.removeCallbacksAndMessages(null);
         if (ringer != null) ringer.stop();
+        stopWeb();
         super.onDestroy();
     }
 
@@ -147,6 +208,13 @@ public class CallActivity extends Activity {
         JSONObject at = bellAttrs();
         String station = at.optString("station", "");
         TextView title = getWindow().getDecorView().findViewWithTag("title");
+        if (!DOOR.equals(mode)) {
+            if (title != null) title.setText(IN.equals(mode) && !talking ? peer + " " + Lang.s("incoming_call") : peer);
+            if (statusOverride == null) status.setText(talking ? (connected ? Lang.s("talking") : OUT.equals(mode) && !connected ? Lang.s("calling") : Lang.s("connecting_call")) : Lang.s("intercom"));
+            if (pic.getChildCount() == 0 || "door".equals(shownPic.split(":")[0])) { shownPic = "call"; pic.removeAllViews(); pic.addView(new Glyph.V(this, Glyph.INTERCOM, 0xFF3A3E46), new FrameLayout.LayoutParams(u(140), u(140), Gravity.CENTER)); }
+            buildButtons(at);
+            return;
+        }
         if (title != null) title.setText(station.isEmpty() ? Lang.s("doorbell") : station + " " + Lang.s("ringing"));
         JSONObject call = at.optJSONObject("call");
         String rang = at.optString("rang_at", "");
@@ -155,8 +223,9 @@ public class CallActivity extends Activity {
         String st = when;
         if (call != null && "answered".equals(call.optString("state")) && !call.optString("by").isEmpty())
             st = (st.isEmpty() ? "" : st + " · ") + Lang.fs("answered_by", call.optString("by"));
+        if (talking) st = connected ? Lang.s("talking") : Lang.s("connecting_call");
         if (statusOverride == null) status.setText(st);
-        showPicture(a, at);
+        if (!talking) showPicture(a, at);
         buildButtons(at);
     }
     String statusOverride;
@@ -189,6 +258,16 @@ public class CallActivity extends Activity {
     /** Open per door this panel may open (Room Access open_doors + the add-on's own answer) + Close */
     void buildButtons(JSONObject at) {
         buttons.removeAllViews();
+        if (!DOOR.equals(mode)) {
+            if (IN.equals(mode) && !talking) {
+                addButton(pill(Glyph.PHONE, Lang.s("answer"), 0xFF1F7A3E, 0xFFFFFFFF, v -> answerRoom()));
+                addButton(pill(Glyph.HANGUP, Lang.s("reject"), 0xFFB3261E, 0xFFFFFFFF, v -> end(true)));
+            } else {
+                if (talking) addButton(pill(muted ? Glyph.MIC_OFF : Glyph.MIC, Lang.s(muted ? "mic_off" : "mute"), 0xFF2A2D33, 0xFFF1F2F4, v -> toggleMute()));
+                addButton(pill(Glyph.HANGUP, Lang.s("hang_up"), 0xFFB3261E, 0xFFFFFFFF, v -> end(true)));
+            }
+            return;
+        }
         DashHub hub = hub();
         Dash d = hub == null ? new Dash() : hub.dash;
         DoorApi api = hub == null ? null : hub.door;
@@ -200,11 +279,15 @@ public class CallActivity extends Activity {
             String name = dr.optString("name", "Door " + n), button = dr.optString("button", "");
             addButton(pill(Glyph.UNLOCK, Lang.fs("open_door", name), 0xFF1F7A3E, 0xFFFFFFFF, v -> withPin(() -> open(n, name, button))));
         }
-        extraButtons();
+        if (talking) {
+            addButton(pill(muted ? Glyph.MIC_OFF : Glyph.MIC, Lang.s(muted ? "mic_off" : "mute"), 0xFF2A2D33, 0xFFF1F2F4, v -> toggleMute()));
+            addButton(pill(Glyph.HANGUP, Lang.s("hang_up"), 0xFFB3261E, 0xFFFFFFFF, v -> end(true)));
+            return;
+        }
+        if (api != null && api.available && api.canTalk(stationId()))
+            addButton(pill(Glyph.PHONE, Lang.s("answer"), 0xFF1F7A3E, 0xFFFFFFFF, v -> answerDoor()));
         addButton(pill(Glyph.CLOSE, Lang.s("close_cmd"), 0xFF2A2D33, 0xFFF1F2F4, v -> close()));
     }
-    /** 0.11: Answer / Hang up */
-    void extraButtons() { }
     static boolean apiAllowsDoor(DoorApi api, int n) {
         if (api == null || !api.available || api.info == null) return true;
         JSONObject al = api.info.optJSONObject("allow");
@@ -242,6 +325,143 @@ public class CallActivity extends Activity {
         }, "door-open").start();
     }
 
+    // ------------------------------------------------------------------ talking (0.11)
+    private DoorApi api() { DashHub hub = hub(); return hub == null ? null : hub.door; }
+    static final String ORIGIN_HOST = "ajpanel.invalid";
+
+    /** door station: tell the add-on we answer (other screens close), then WebRTC with the station */
+    void answerDoor() {
+        DoorApi api = api();
+        if (api == null || !api.available) { say(Lang.s("no_talk")); return; }
+        if (ringer != null) ringer.stop();
+        talking = true; refresh(); say(Lang.s("connecting_call"));
+        String sid = stationId();
+        new Thread(() -> {
+            JSONObject r = api.doorCall("answer", sid);
+            boolean ok = r != null && r.optBoolean("ok");
+            Log.i("door station: answer → " + (ok ? "ok" : "failed"));
+            h.post(() -> { if (ok) startTalk(); else { talking = false; say(Lang.s("call_failed")); refresh(); } });
+        }, "door-answer").start();
+    }
+    void answerRoom() {
+        if (ringer != null) ringer.stop();
+        talking = true; refresh();
+        startTalk();
+    }
+    private void toggleMute() { muted = !muted; js("mute(" + muted + ")"); refresh(); }
+
+    /** loads rtc.html; when ready: door/out → offer, in → answer the pending offer */
+    @android.annotation.SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    void startTalk() {
+        talking = true;
+        PanelService s = PanelService.instance; if (s != null) s.muteForCall(true);
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (oldAudioMode == -99) { oldAudioMode = am.getMode(); oldSpeaker = am.isSpeakerphoneOn(); }
+        am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION); am.setSpeakerphoneOn(true);
+        web = new android.webkit.WebView(this);
+        android.webkit.WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setAllowFileAccess(false); ws.setAllowContentAccess(false);
+        web.setBackgroundColor(0xFF000000);
+        web.addJavascriptInterface(new Bridge(), "AJ");
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override public void onPermissionRequest(android.webkit.PermissionRequest r) {
+                // only our own page runs here (loaded as https://ajpanel.invalid/, nothing goes to the network): microphone ok
+                if (r.getOrigin() != null && ORIGIN_HOST.equals(r.getOrigin().getHost())) r.grant(r.getResources()); else r.deny();
+            }
+        });
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView v, String url) { return true; }   // never navigate anywhere
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView v, String url) {
+                return new android.webkit.WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));   // no network loads
+            }
+            @Override public void onPageFinished(android.webkit.WebView v, String url) {
+                DoorApi api = api();
+                String ice = api == null ? "[]" : api.iceServers().toString();
+                if (IN.equals(mode)) {
+                    JSONObject ev = pendingIncoming;
+                    String sdp = ev == null || !callId.equals(ev.optString("call_id")) ? "" : ev.optString("sdp_offer");
+                    if (sdp.isEmpty()) { say(Lang.s("call_failed")); end(true); return; }
+                    js("answerOffer(" + JSONObject.quote(ice) + "," + JSONObject.quote(sdp) + ")");
+                } else js("offer(" + JSONObject.quote(ice) + "," + DOOR.equals(mode) + ")");
+            }
+        });
+        // door: the station's video fills the picture; room calls: audio, the WebView stays tiny behind the icon
+        if (DOOR.equals(mode)) { pic.removeAllViews(); shownPic = "talk"; pic.addView(web, new FrameLayout.LayoutParams(-1, -1)); }
+        else pic.addView(web, 0, new FrameLayout.LayoutParams(1, 1));
+        // a secure origin is needed for the microphone (getUserMedia); the page comes from the APK, not the network
+        String html;
+        try (java.io.InputStream in = getAssets().open("rtc.html")) { java.util.Scanner sc = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A"); html = sc.hasNext() ? sc.next() : ""; }
+        catch (Exception e) { html = ""; }
+        web.loadDataWithBaseURL("https://" + ORIGIN_HOST + "/", html, "text/html", "utf-8", null);
+        refresh();
+    }
+
+    private void js(String code) { h.post(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
+
+    void remoteAnswer(String sdp) {
+        if (sdp == null || !sdp.startsWith("v=")) { say(Lang.s("call_failed")); return; }
+        js("remoteAnswer(" + JSONObject.quote(sdp) + ")");
+    }
+
+    /** JavaScript → app (WebView's own thread: network calls are fine here) */
+    final class Bridge {
+        @android.webkit.JavascriptInterface public void offer(String sdp) {
+            DoorApi api = api();
+            if (api == null) { h.post(() -> { say(Lang.s("call_failed")); end(false); }); return; }
+            if (DOOR.equals(mode)) {
+                String ans = api.doorWebrtc(stationId(), sdp);
+                Log.i("door station: talk " + (ans != null && ans.startsWith("v=") ? "answer received" : "failed: " + (ans == null ? "no answer" : ans.length() > 100 ? ans.substring(0, 100) : ans)));
+                h.post(() -> { if (ans != null && ans.startsWith("v=")) remoteAnswer(ans); else { say(Lang.s("call_failed")); } });
+            } else if (OUT.equals(mode)) {
+                JSONObject r = api.call(toId, "audio", sdp);
+                String id = r == null ? "" : r.optString("call_id");
+                Log.i("intercom: calling " + peer + " → " + (id.isEmpty() ? "failed " + (r == null ? "" : r.optString("error")) : id));
+                h.post(() -> { if (id.isEmpty()) { say(r == null ? Lang.s("call_failed") : r.optString("error", Lang.s("call_failed"))); h.postDelayed(() -> end(false), 2500); } else { callId = id; refresh(); } });
+            }
+        }
+        @android.webkit.JavascriptInterface public void answer(String sdp) {
+            DoorApi api = api();
+            JSONObject r = api == null ? null : api.answer(callId, sdp);
+            boolean ok = r != null && r.optBoolean("ok");
+            Log.i("intercom: answered " + peer + " → " + (ok ? "ok" : "failed"));
+            if (!ok) h.post(() -> { say(Lang.s("call_failed")); h.postDelayed(() -> end(false), 2500); });
+        }
+        @android.webkit.JavascriptInterface public void state(String st) {
+            h.post(() -> {
+                if ("connected".equals(st) || "completed".equals(st)) { if (!connected) { connected = true; statusOverride = null; refresh(); } }
+                else if ("failed".equals(st)) { say(Lang.s("call_failed")); h.postDelayed(() -> end(true), 3000); }
+                else if ("closed".equals(st) && talking) end(false);
+            });
+        }
+        @android.webkit.JavascriptInterface public void log(String m) { Log.i("talk: " + m); }
+    }
+
+    /** hang up: tell the other side when we end it ({@code notify}), stop media, restore audio, close */
+    void end(boolean notify) {
+        if (isFinishing()) return;
+        DoorApi api = api();
+        String sid = stationId(), id = callId;
+        boolean wasTalking = talking;
+        if (notify && api != null) new Thread(() -> {
+            if (DOOR.equals(mode)) { if (wasTalking) api.doorCall("hangup", sid); }
+            else if (!id.isEmpty()) api.hangup(id, IN.equals(mode) && !wasTalking ? "rejected" : "user_hangup");
+        }, "call-end").start();
+        talking = false;
+        if (ringer != null) ringer.stop();
+        stopWeb();
+        finish();
+    }
+    private void stopWeb() {
+        if (web != null) { try { web.evaluateJavascript("hang()", null); } catch (Exception ignored) { } web.destroy(); web = null; }
+        if (oldAudioMode != -99) {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            am.setMode(oldAudioMode); am.setSpeakerphoneOn(oldSpeaker); oldAudioMode = -99;
+        }
+        PanelService s = PanelService.instance; if (s != null) s.muteForCall(false);
+    }
+
     // ------------------------------------------------------------------ PIN (owner PIN of this panel, if set)
     void withPin(Runnable ok) {
         if (!cfg.hasPin(Cfg.OWNER) && !cfg.hasPin(Cfg.INSTALLER)) { ok.run(); return; }
@@ -257,9 +477,12 @@ public class CallActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ closing
-    boolean inCall() { return false; }
+    boolean inCall() { return talking || !DOOR.equals(mode); }
     private final Runnable watch = new Runnable() { public void run() { check(); h.postDelayed(this, 1000); } };
     private void check() {
+        long age0 = System.currentTimeMillis() - opened;
+        // room calls: ring 45 s at most; an outgoing call that nobody answers is hung up
+        if (!DOOR.equals(mode) && !connected && age0 > 45_000) { Log.i("intercom: no answer"); end(true); return; }
         if (inCall()) return;
         JSONObject at = bellAttrs();
         Ha a = ha();
@@ -272,7 +495,7 @@ public class CallActivity extends Activity {
         // ring over or answered on another screen (a few seconds grace so a late "idle" does not flash the popup away)
         if (age > 4000 && !"ringing".equals(st) && !"ringing".equals(cs)) { if (ringer != null) ringer.stop(); if (age > 8000) close(); }
     }
-    void close() { if (ringer != null) ringer.stop(); finish(); }
+    void close() { if (talking || !DOOR.equals(mode)) { end(true); return; } if (ringer != null) ringer.stop(); finish(); }
 
     @Override public void onBackPressed() { close(); }
 

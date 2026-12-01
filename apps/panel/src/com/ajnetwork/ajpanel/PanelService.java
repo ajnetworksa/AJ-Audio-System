@@ -237,6 +237,14 @@ public class PanelService extends Service implements SnapProcess.Listener {
         boolean m = !n.muted;
         async(m ? "pause here (mute)" : "resume here (unmute)", () -> ma.mute(cfg.maPlayerId(), m));
     }
+    /** door / room call on this panel: mute its music (only here) while talking, and unmute afterwards if we muted it */
+    private volatile boolean callMuted;
+    public void muteForCall(boolean on) {
+        NowPlaying n = now;
+        if (on) {
+            if (n != null && "playing".equals(n.state) && !n.muted && !callMuted) { callMuted = true; async("call: music muted here", () -> ma.mute(cfg.maPlayerId(), true)); }
+        } else if (callMuted) { callMuted = false; async("call over: music back here", () -> ma.mute(cfg.maPlayerId(), false)); }
+    }
     // ---- self-healing for weak panels (DSPPA): the sync player converts 48 kHz to the panel's 44.1 kHz itself, which is
     // heavy for its CPU; while music plays the player then misses its time-sync answers and drops the connection
     // ("Time sync request failed"). After 3 such drops in 5 minutes let Android convert instead (much cheaper).

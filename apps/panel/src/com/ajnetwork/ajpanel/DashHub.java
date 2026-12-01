@@ -62,6 +62,12 @@ public class DashHub implements Ha.Listener {
 
     /** events from the Intercom panel route (background thread) – room calls are handled by CallActivity */
     private void onDoorEvent(JSONObject ev) {
+        if ("hello".equals(ev.optString("event"))) {
+            // listed as an intercom display while /events is open: give it this panel's name and room
+            DoorApi d = door; Dash ds = dash;
+            String room = ds.mine != null && !ds.mine.name.isEmpty() ? ds.mine.name : cfg.name();
+            if (d != null && d.allows("intercom")) { d.status(cfg.name(), room, "available"); d.refreshDisplays(); }
+        }
         main.post(() -> {
             CallActivity.onDoorEvent(svc, ev);
             fire("door", ev.optString("event"));

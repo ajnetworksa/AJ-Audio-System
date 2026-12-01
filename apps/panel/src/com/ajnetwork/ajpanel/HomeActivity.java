@@ -600,8 +600,42 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (!any) { showEmpty("no_devices"); return; }
         content.addView(scroll(col));
     }
-    /** 0.11: other panels to call */
-    private boolean intercomSection(LinearLayout col) { return false; }
+    /** other AJ panels (intercom displays) this panel may call – Intercom 1.10 panel route, Room Access "intercom" */
+    private long displaysAt;
+    private boolean intercomSection(LinearLayout col) {
+        DashHub hub = hub(); DoorApi api = hub == null ? null : hub.door;
+        if (api == null || !api.available || !dash().feat.intercom || !api.allows("intercom")) return false;
+        if (System.currentTimeMillis() - displaysAt > 15_000) {
+            displaysAt = System.currentTimeMillis();
+            new Thread(() -> { api.refreshDisplays(); h.post(() -> { if (page == DOOR && overlay.getChildCount() == 0) showPage(DOOR); }); }, "displays").start();
+        }
+        col.addView(label(Lang.s("panels")));
+        JSONArray ds = api.displays;
+        int n = 0;
+        for (int i = 0; ds != null && i < ds.length(); i++) {
+            JSONObject d = ds.optJSONObject(i);
+            if (d == null || !d.optBoolean("can_call", true)) continue;
+            n++;
+            String id = d.optString("id"), name = d.optString("name", id), room = d.optString("room", ""), st = d.optString("status", "available");
+            LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(u(18), u(10), u(10), u(10));
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{skin.card0, skin.card1}); bg.setCornerRadius(uf(20)); row.setBackground(bg);
+            row.addView(new Glyph.V(this, Glyph.INTERCOM, skin.sub), new LinearLayout.LayoutParams(u(28), u(28)));
+            LinearLayout tx = new LinearLayout(this); tx.setOrientation(LinearLayout.VERTICAL); tx.setPaddingRelative(u(14), 0, 0, 0);
+            tx.addView(tv(this, name, 18, skin.text, MED));
+            String sub = (room.isEmpty() || room.equals(name) ? "" : room + " · ") + Lang.s(st.equals("busy") ? "busy" : st.equals("dnd") ? "dnd" : "available");
+            tx.addView(tv(this, sub, 14, st.equals("available") ? skin.sub : skin.danger, REG));
+            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            if ("available".equals(st)) {
+                LinearLayout c = chip(this, Glyph.PHONE, Lang.s("call"), skin.okBg, skin.ok, 46);
+                c.setOnClickListener(v -> CallActivity.callOut(this, id, name));
+                row.addView(c, new LinearLayout.LayoutParams(-2, u(46)));
+            }
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, u(76)); rp.bottomMargin = u(10);
+            col.addView(row, rp);
+        }
+        if (n == 0) col.addView(line(Lang.s("no_displays")));
+        return true;
+    }
 
     /** "5 min ago" for an ISO time from Home Assistant */
     private static String ago(String iso) {

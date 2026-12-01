@@ -1,0 +1,73 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+</style></head>
+<body>
+<video id="v" autoplay playsinline muted></video>
+<audio id="a" autoplay></audio>
+<script>
+// AJ Panel talk (door station + room-to-room calls). Media only – signalling is done by the app (window.AJ):
+//   AJ.offer(sdp)   our offer is ready (all ICE candidates gathered, the add-on expects no trickle)
+//   AJ.answer(sdp)  our answer to an incoming offer is ready
+//   AJ.state(s)     ICE / connection state changes, AJ.log(text)
+// Written for old Android WebViews too (no async/await, no arrow functions).
+var pc = null, local = null, v = document.getElementById('v'), a = document.getElementById('a');
+function log(m) { try { AJ.log(String(m)); } catch (e) {} }
+function state(s) { try { AJ.state(String(s)); } catch (e) {} }
+function mk(ice) {
+  pc = new RTCPeerConnection({ iceServers: ice || [] });
+  var attach = function (stream, kind) {
+    if (kind === 'video') { v.srcObject = stream; v.play && v.play().catch(function () {}); }
+    else { a.srcObject = stream; a.play && a.play().catch(function () {}); }
+  };
+  if ('ontrack' in pc) pc.ontrack = function (e) { attach(e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]), e.track.kind); };
+  else pc.onaddstream = function (e) { attach(e.stream, e.stream.getVideoTracks().length ? 'video' : 'audio'); if (e.stream.getVideoTracks().length) a.srcObject = e.stream; };
+  pc.oniceconnectionstatechange = function () { state(pc.iceConnectionState); };
+}
+function gathered() {
+  return new Promise(function (res) {
+    if (pc.iceGatheringState === 'complete') return res();
+    var t = setTimeout(res, 3500);
+    pc.onicegatheringstatechange = function () { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } };
+  });
+}
+function mic() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { log('no microphone access (not a secure page?)'); return Promise.resolve(); }
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
+    .then(function (s) { local = s; s.getTracks().forEach(function (t) { pc.addTrack(t, s); }); })
+    .catch(function (e) { log('microphone: ' + e); });
+}
+/** door station / outgoing call: we offer (talk + receive the other side's sound and picture) */
+function offer(iceJson, wantVideo) {
+  mk(JSON.parse(iceJson || '[]'));
+  return mic().then(function () {
+    return pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: !!wantVideo });
+  }).then(function (o) { return pc.setLocalDescription(o); })
+    .then(gathered)
+    .then(function () { AJ.offer(pc.localDescription.sdp); })
+    .catch(function (e) { log('offer: ' + e); state('failed'); });
+}
+function remoteAnswer(sdp) {
+  pc.setRemoteDescription({ type: 'answer', sdp: sdp }).catch(function (e) { log('answer: ' + e); state('failed'); });
+}
+/** incoming room call: their offer → our answer */
+function answerOffer(iceJson, sdp) {
+  mk(JSON.parse(iceJson || '[]'));
+  pc.setRemoteDescription({ type: 'offer', sdp: sdp })
+    .then(mic)
+    .then(function () { return pc.createAnswer(); })
+    .then(function (an) { return pc.setLocalDescription(an); })
+    .then(gathered)
+    .then(function () { AJ.answer(pc.localDescription.sdp); })
+    .catch(function (e) { log('incoming: ' + e); state('failed'); });
+}
+function mute(m) { if (local) local.getAudioTracks().forEach(function (t) { t.enabled = !m; }); }
+function hang() {
+  try { if (local) local.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+  try { if (pc) pc.close(); } catch (e) {}
+  pc = null; local = null; v.srcObject = null; a.srcObject = null;
+}
+</script>
+</body></html>

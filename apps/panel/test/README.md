@@ -9,3 +9,9 @@ dashboard generation (`Dash`), looks (`Skin`) and Arabic strings (`Lang`) – no
     java -cp /tmp/pt com.ajnetwork.ajpanel.HaTest
 
 CI runs it in `android-java.yml`.
+
+`rtc_test.py` checks the talk page `assets/rtc.html` (door station talk, room-to-room calls) in headless Chromium with a
+fake microphone: two pages connect like two panels, mute works, the door offer receives video. Not in CI (needs Chromium):
+
+    python3 apps/panel/test/rtc_test.py apps/panel/assets/rtc.html
+
