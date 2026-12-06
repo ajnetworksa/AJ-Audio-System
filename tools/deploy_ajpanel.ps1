@@ -6,6 +6,8 @@
 #   deploy_ajpanel.bat -local                            (no download: newest apk already in apps\panel\releases)
 #   deploy_ajpanel.bat -apk "C:\path\AJ_Panel_v0.6.0.apk" (exactly this file)
 #   deploy_ajpanel.bat -panels "192.168.8.46=Living"     (one panel, custom name)
+#   deploy_ajpanel.bat -panels "usb=Kitchen4in"          (device(s) connected to this PC by USB cable; -tcpip also turns on
+#                                                         network adb on them afterwards, for silent updates + the other tools)
 #   deploy_ajpanel.bat -disableOld                       (also disable the Snapcast app so it can't start again)
 #   deploy_ajpanel.bat -uninstall                        (remove AJ Panel, re-enable Snapcast app)
 #   deploy_ajpanel.bat -panels "192.168.8.46=dsppa938t" -asHome     (AJ Panel becomes the home screen; Judian panels are skipped)
@@ -21,7 +23,8 @@ param(
   [switch]$disableOld,
   [switch]$asHome,          # DSPPA: make AJ Panel the panel's home screen (undo: -asHome:$false -restoreHome)
   [switch]$restoreHome,
-  [switch]$uninstall
+  [switch]$uninstall,
+  [switch]$tcpip            # USB devices: switch on network adb (port 5555) at the end
 )
 $ErrorActionPreference = "Continue"
 $ADB = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
@@ -69,13 +72,31 @@ if (-not $uninstall -and $token -eq "") {
 
 & $ADB kill-server | Out-Null
 & $ADB start-server | Out-Null
+# a panel is "192.168.8.x" (network adb, port 5555) or an adb serial of a device on USB; "usb" = every device on USB
+function Dev([string]$id) { if ($id -match '^\d+\.\d+\.\d+\.\d+$') { "$($id):5555" } else { $id } }
+function IsNet([string]$id) { return $id -match '^\d+\.\d+\.\d+\.\d+$' }
+function UsbSerials { @(& $ADB devices | Select-String '^(\S+)\s+device$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ -notmatch ':' }) }
+function ExpandUsb([string]$list) {
+  $out = @()
+  foreach ($e in $list.Split(",")) {
+    $e = $e.Trim(); if (-not $e) { continue }
+    $id, $nm = $e.Split("=", 2)
+    if ($id -eq "usb") {
+      $s = UsbSerials
+      if (-not $s.Count) { Write-Host "No device on USB (adb devices). Check the cable, and allow USB debugging on the device." -ForegroundColor Yellow }
+      foreach ($x in $s) { $out += $(if ($nm) { "$x=$nm" } else { "$x=$x" }) }
+    } else { $out += $e }
+  }
+  return ($out -join ",")
+}
+$panels = ExpandUsb $panels
 foreach ($entry in $panels.Split(",")) {
   $ip, $name = $entry.Split("=")
-  $dev = "$($ip):5555"
+  $dev = Dev $ip
   $log = Join-Path $logs "$ip.txt"
   "=== $ip ($name) $(Get-Date) ===" | Out-File $log -Encoding utf8
   Write-Host "`n=== $ip ($name) ==="
-  & $ADB connect $dev | Tee-Object -Append $log
+  if (IsNet $ip) { & $ADB connect $dev | Tee-Object -Append $log } else { "USB device $ip" | Tee-Object -Append $log }
   if ($uninstall) {
     & $ADB -s $dev shell am broadcast -n "$PKG/.BootReceiver" -a "$PKG.STOP" | Out-Null
     & $ADB -s $dev uninstall $PKG | Tee-Object -Append $log
@@ -155,7 +176,7 @@ foreach ($entry in $panels.Split(",")) {
 Write-Host "`nwaiting 12 s for the players to connect..."
 Start-Sleep 12
 foreach ($entry in $panels.Split(",")) {
-  $ip = $entry.Split("=")[0]; $dev = "$($ip):5555"; $log = Join-Path $logs "$ip.txt"
+  $ip = $entry.Split("=")[0]; $dev = Dev $ip; $log = Join-Path $logs "$ip.txt"
   if ($uninstall) { continue }
   "--- AJPanel log ---" | Out-File -Append $log -Encoding utf8
   & $ADB -s $dev logcat -d -v time -s AJPanel | Out-File -Append $log -Encoding utf8
@@ -169,6 +190,14 @@ foreach ($entry in $panels.Split(",")) {
   & $ADB -s $dev shell "netstat -tn | grep -E ':1704|:8095'" | Out-File -Append $log -Encoding utf8
   $ok = Select-String -Path $log -Pattern "1704.*ESTABLISHED" -Quiet
   Write-Host ("{0}: sync player {1}" -f $ip, $(if ($ok) { "CONNECTED" } else { "not connected - see $log" }))
+}
+if ($tcpip) {
+  foreach ($entry in $panels.Split(",")) {
+    $ip = $entry.Split("=")[0]; if (IsNet $ip) { continue }
+    $addr = ((& $ADB -s $ip shell "ip -4 addr show | grep -o 'inet [0-9.]*' | grep -v 127.0.0.1 | head -1") | Out-String).Trim() -replace "inet ", ""
+    & $ADB -s $ip tcpip 5555 | Out-Null
+    Write-Host "$($ip): network adb on - from now on use $addr (add `"$addr=<room>`" to panels.txt; the cable can go)" -ForegroundColor Green
+  }
 }
 Write-Host "`nIn Music Assistant the panels now appear as NEW players (ma_ajpanel_...). Re-create your groups with them,"
 Write-Host "and disable the old Snapcast-app players in MA -> Settings -> Players."

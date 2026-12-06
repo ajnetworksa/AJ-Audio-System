@@ -2,6 +2,7 @@
 # lightweight smart-home app (replacement for the vendor UI). Nothing on the panels is changed.
 #   panel_inventory.bat                                  all panels in panels.txt (else X8, P8, DSPPA)
 #   panel_inventory.bat -panels "192.168.8.165,192.168.8.46"
+#   panel_inventory.bat -panels usb                       (device(s) connected to this PC by USB cable)
 # Output: tools\inventory\<ip>\  (git-ignored): one file per topic + summary.txt, and tools\inventory\summary.txt
 # for all panels. Also a screenshot of the panel's current screen (screen.png). No passwords/tokens are read.
 param([string]$panels = "")
@@ -38,13 +39,31 @@ $topics = [ordered]@{
   "16_power"      = @("dumpsys power | grep -iE 'mWakefulness|mStayOn|mScreenOffTimeout|mIsPowered|mProximity|mDisplayPowerRequest' | head -12", "dumpsys battery", "uptime")
 }
 
+# a panel is "192.168.8.x" (network adb, port 5555) or an adb serial of a device on USB; "usb" = every device on USB
+function Dev([string]$id) { if ($id -match '^\d+\.\d+\.\d+\.\d+$') { "$($id):5555" } else { $id } }
+function IsNet([string]$id) { return $id -match '^\d+\.\d+\.\d+\.\d+$' }
+function UsbSerials { @(& $ADB devices | Select-String '^(\S+)\s+device$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ -notmatch ':' }) }
+function ExpandUsb([string]$list) {
+  $out = @()
+  foreach ($e in $list.Split(",")) {
+    $e = $e.Trim(); if (-not $e) { continue }
+    $id, $nm = $e.Split("=", 2)
+    if ($id -eq "usb") {
+      $s = UsbSerials
+      if (-not $s.Count) { Write-Host "No device on USB (adb devices). Check the cable, and allow USB debugging on the device." -ForegroundColor Yellow }
+      foreach ($x in $s) { $out += $(if ($nm) { "$x=$nm" } else { "$x=$x" }) }
+    } else { $out += $e }
+  }
+  return ($out -join ",")
+}
+$panels = ExpandUsb $panels
 $all = @()
 foreach ($ip in $panels.Split(",")) {
-  $ip = $ip.Trim(); if (-not $ip) { continue }
-  $dev = "$($ip):5555"
+  $ip = $ip.Trim().Split("=")[0]; if (-not $ip) { continue }
+  $dev = Dev $ip
   $out = Join-Path $root $ip; New-Item -ItemType Directory -Force $out | Out-Null
   Write-Host "=== $ip ==="
-  & $ADB connect $dev | Out-Null
+  if (IsNet $ip) { & $ADB connect $dev | Out-Null }
   if ((& $ADB -s $dev get-state 2>$null) -ne "device") { "adb not reachable" | Out-File (Join-Path $out "ERROR.txt") -Encoding utf8; Write-Host "  not reachable over adb" -ForegroundColor Yellow; continue }
   foreach ($t in $topics.Keys) {
     $txt = @()

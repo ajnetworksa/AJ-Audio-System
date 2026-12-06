@@ -35,6 +35,7 @@ while ($true) {
   Write-Host " t) Set time zone + automatic time on panels (wrong clock in logs)"
   Write-Host " w) Wi-Fi panels: fewer background scans, Wi-Fi never sleeps (DSPPA drops)"
   Write-Host " i) Inventory: complete hardware + software info of panels (read only)"
+  Write-Host " u) Device on a USB cable: inventory (read only) or install AJ Panel + switch on network adb"
   Write-Host " d) Remove apps panels don't need (dry run first; u = undo)"
   Write-Host " h) Smart-home dashboard: panel sign-in (username + password), look, language, owner name, PIN"
   Write-Host " 9) Edit panel list (panels.txt)"
@@ -85,6 +86,14 @@ while ($true) {
           Write-Host ("  {0}: done  {1}" -f $p.name, ($w -replace '.*(RSSI: -?\d+).*(Frequency: \d+).*', '$1 $2'))
         }
       }
+    }
+    "u" {
+      # devices plugged into this PC by USB (no network adb yet, e.g. a new 4" panel): adb serial instead of an IP
+      & $ADB devices | Write-Host
+      Write-Host "  r) inventory only (changes nothing)   n) install AJ Panel (asks a room name) + network adb on"
+      $m = Read-Host "Choose"
+      if ($m -eq "r") { Run "panel_inventory.bat" "-panels usb" }
+      elseif ($m -eq "n") { $nm = Read-Host "Room name for this panel (e.g. Kitchen)"; if (-not $nm) { $nm = "Panel" }; Run "deploy_ajpanel.bat" "-panels `"usb=$nm`" -tcpip" }
     }
     "i" { $ps = @(Pick "Inventory of:"); if ($ps.Count) { Run "panel_inventory.bat" ("-panels `"" + (($ps | ForEach-Object { $_.ip }) -join ",") + "`"") } }
     "d" {
