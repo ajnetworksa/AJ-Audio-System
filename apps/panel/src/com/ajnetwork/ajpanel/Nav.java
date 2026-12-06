@@ -34,8 +34,10 @@ public final class Nav {
     public static void setup(Activity a) {
         android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
         int w = Math.max(m.widthPixels, 1), h = Math.max(m.heightPixels, 1);
-        // 4" panels (480×480 @160 dpi = 480 dp): own compact layout at full size instead of the big layout shrunk to half
-        Kit.compact = Math.min(w, h) / m.density < 600;
+        // 4" panels (480×480 @160 dpi = 480 dp): own compact layout at full size instead of the big layout shrunk to half.
+        // Only small screens that are about square (or portrait): a long, low landscape panel (PX30 bar screens) keeps the
+        // big layout scaled by its height, as before 0.12.0 (BUG-039).
+        Kit.compact = Math.min(w, h) / m.density < 600 && Math.max(w, h) < Math.min(w, h) * 1.4f;
         Kit.k = Kit.compact ? Math.min(w, h) / 480f : Math.min(h / 800f, w / (w >= h * 1.4f ? 1280f : 900f));
     }
     /** look + language for the whole app (dashboard, music, settings) */

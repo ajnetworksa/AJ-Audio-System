@@ -161,6 +161,19 @@ public final class Lang {
         t("no_apps", "No apps", "لا توجد تطبيقات");
         t("welcome", "Welcome", "أهلاً وسهلاً");
         t("humidity", "Humidity", "الرطوبة");
+        // weather sheet
+        t("weather", "Weather", "الطقس");
+        t("feels_like", "Feels like", "الحرارة المحسوسة");
+        t("wind", "Wind", "الرياح");
+        t("pressure", "Pressure", "الضغط");
+        t("uv_index", "UV index", "الأشعة فوق البنفسجية");
+        t("visibility", "Visibility", "الرؤية");
+        t("clouds", "Clouds", "الغيوم");
+        t("dew_point", "Dew point", "نقطة الندى");
+        t("next_hours", "Next hours", "الساعات القادمة");
+        t("next_days", "Next days", "الأيام القادمة");
+        t("today", "Today", "اليوم");
+        t("hour_now", "Now", "الآن");
         t("temperature", "Temperature", "الحرارة");
         t("openings", "Doors & windows", "الأبواب والنوافذ");
         t("motion", "Motion", "الحركة");

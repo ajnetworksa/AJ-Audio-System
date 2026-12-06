@@ -200,3 +200,13 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - A Python venv only works in the folder it was created in: `Scripts\zigpy.exe` has the old `python.exe` path built in.
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
+
+## FIX-037
+**BUG-039 – splash, weather box, wide panels, weather sheet**
+- Splash: welcome, owner and "AJ NETWORK SOLUTIONS" lines are centred (`setGravity(CENTER_HORIZONTAL)`), also in Arabic.
+- Weather box: the hours row is laid out from the bottom of the box – label, dot, temperature; without the dots when the box is low; hidden when even that does not fit; 4 hours instead of 5 on a narrow box. A tap anywhere on the weather box opens the sheet (before: only the lower 40 % of the card, wrong for the side-by-side compact card).
+- Layout choice (`Nav.setup`): compact only for small screens that are about square or portrait (`max side < 1.4 × min side`); long low landscape panels keep the big layout scaled by height, as before 0.12.0.
+- Weather sheet: now (icon, temperature, condition, today's high/low), detail tiles from the weather entity (feels like, humidity, wind with direction, UV, pressure, visibility, clouds, dew point – only those the service gives), next 12 hours (sideways, rain chance), next 7 days (day, icon, rain chance, low–high bar on the week's scale). Daily forecast fetched with `weather.get_forecasts type=daily` every 15 min next to the hourly one; services without daily just hide that part. Scrolls when taller than the screen; English + Arabic, right-to-left.
+- CI: the HA client test now also compiles `YouTube.java` (0.13.0's test needs it).
+- Verify: P8 / M20 (1280×800), 4" (480×480) and the PX30 bar panel – splash centred; Home weather box shows all hour temperatures; bar panel has the side rail again; tap the weather → full sheet, Arabic too.
+

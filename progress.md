@@ -58,6 +58,9 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-06 (evening)
+- **AJ Panel 0.13.1 – look fixes from the owner's photos (BUG-039/FIX-037).** Splash text centred; weather hours no longer cut off on 4" panels; long low landscape panels (PX30 bar screen) get the big layout again (compact only for about-square screens); tapping the weather opens a real weather sheet (now, details, next hours, next days; EN/AR). CI test compiles `YouTube.java`. Needs a check on all three panel sizes.
+
 ### 2026-12-06 (later)
 - **YouTube without Cast and without a web page (C16).** Question: put a YouTube web page inside AJ Panel? No – Google blocks
   Google sign-in in apps' built-in web pages (`disallowed_useragent`; getting around it would break rule 1), WebView 61 on
