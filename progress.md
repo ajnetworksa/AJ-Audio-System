@@ -58,6 +58,23 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-06 (later)
+- **YouTube without Cast and without a web page (C16).** Question: put a YouTube web page inside AJ Panel? No – Google blocks
+  Google sign-in in apps' built-in web pages (`disallowed_useragent`; getting around it would break rule 1), WebView 61 on
+  the PX30 panels is too old for YouTube, and a web page's sound can't go to other rooms. Instead: Music Assistant's
+  **YouTube Music provider** (installer adds it once, YouTube Music Premium, cookie + PO token add-on – `youtube.md`).
+  A YouTube video id is also a YouTube Music id → any link plays as `ytmusic://track/<id>` in every room in sync.
+- **AJ Panel 0.13.0**: YouTube app → Share → **"Play in my rooms"**; paste a YouTube link in Music search; **▶ YouTube** button
+  on the Music page when the panel has the YouTube app; YouTube Music search results marked "YouTube". JVM test 64/64.
+- **AJ Audio Client 0.8.0 (O16)**: Playing tab starts with **my room** (play/pause/next/volume/mute/leave group); new
+  **Music tab** (songs, my playlists C15, albums, artists, radio, recent, search incl. YouTube Music, paste a YouTube link,
+  + add to my playlist, long press = next / queue) – plays straight on a room/group through Music Assistant, no Cast.
+  Android: YouTube → Share → AJ Audio Client; **offers "Play in <my room>"** when another app starts playing (notification
+  access; Spotify → Spotify Connect hint, YouTube → Share tip; "Not now" = 1 h quiet); Play my phone **reconnects** after
+  Wi-Fi drops (90 s) and can **stop after 2 min of silence**; no polling in the background, backoff when the server is away;
+  settings sheet. Checked here: Dart/Kotlin parse, Java compiles; real build in CI → **test on phones**.
+- INTEGRATION: C16 + registry row, O16 built, **O17 dashboard Music card** for the other chat (HA app on Android/iPhone, no Cast).
+
 ### 2026-12-06
 - **AJ Panel 0.12.0 – 4" panels + my playlists.** Inventory of the new 4" panel (Sznaner, `A47B44P00326`, .134): Rockchip PX30/RK3326, 1 GB, **480×480 @160 dpi**, Android 8.1, vendor home `com.sznaner.bgmz9`, WebView 61. The 1280×800 dashboard shrank to half size there (photo). New **compact layout** (screens < 600 dp): full-size units, bottom bar instead of the side rail (scrolls when there are many pages), Home in one column (clock + weather, now playing, tiles 2 per row), every page max. 2 columns, shorter tiles, cameras one per row, ring popup buttons two per row, music screen at 0.8 scale with the bottom bar and songs one per line.
   - **Music: songs first, only MY playlists.** Tabs Songs · My playlists · Albums · Artists · Radio · Recent; the hundreds of provider playlists are hidden. **+** on a song = add to one of my playlists or a new one (mine or shared). Owner in the name: `Chill (@ahmed)` / `Party (@all)` (INTEGRATION C15), user from MA `auth/me` → every person signs in with their own MA user.

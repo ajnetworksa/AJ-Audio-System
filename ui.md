@@ -109,8 +109,17 @@ For installers only; clients use AirPlay/Bluetooth to named groups (no app).
 - **Users & access**: MA users with allowed rooms/groups (`player_filter`), "may pause other people's music", guest join codes; protect the `panels` user.
 - **Logs & diagnostics**: one-tap full report (MA log + diagnostics + every panel log + ping check, no secrets), per-source view/share, live checks.
 
-## E. Client app (AJ Audio, optional)
-Rooms tab: active group card with transport, room tiles (who plays, on a break), hint how to play from any app via AirPlay/Bluetooth; tabs Rooms · Groups · Settings.
+## E. Client app (AJ Audio Client 0.8, O16)
+- Tabs **Playing · Music · Groups · Rooms**; gear = settings (my room, "Offer to play in my room", stop after 2 min of
+  silence, YouTube Music / Spotify Connect status, sign out).
+- **Playing**: *My room* card first (cover, song, play/pause/next, volume, mute, leave group, Change room; the room is found
+  from the panel this user is signed in on until picked), then what plays elsewhere, then *Play my phone* (default target = my room).
+- **Music**: search box ("Search, or paste a YouTube link", Paste button), chip *Play on <room>* (any room or group), tabs
+  Songs · My playlists · Albums · Artists · Radio · Recent; ▶ = play now, + = add to my playlist / new playlist (mine or
+  shared), long press = Play now / Play next / Add to queue; albums, artists, playlists open with Back + Play all.
+- **Shared links (Android)**: YouTube → Share → *AJ Audio Client* → "Play this YouTube link on" picker.
+- **Offers (Android)**: another app starts playing → notification "Play in <my room>?" with *Play in <room>*, *Other room…*,
+  *Not now*; Spotify: "Play Spotify in <room>" (Spotify Connect) + *Open Spotify*.
 
 ## I. AJ Zigbee Survey (phone, D-022)
 Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/green.
@@ -132,6 +141,12 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Rooms / room / scenes / climate / security: 2 columns, tiles 150 high; cameras 1 per row; apps 3 per row; sheets nearly full width.
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
+
+## M. YouTube (AJ Panel 0.13, C16)
+- Share target **"Play in my rooms"** (YouTube app → Share): plays the link where this room plays now, toast, Playing screen.
+- Music search: a pasted YouTube link plays right away. **▶ YouTube** pill after the tabs (only when the panel has the
+  YouTube app) opens it with the hint "In YouTube: Share → Play in my rooms".
+- YouTube Music results show "· YouTube" under the name.
 
 ## L. Music library (AJ Panel 0.12)
 - Tabs **Songs** (favourites, else newest) · **My playlists** · Albums · Artists · Radio · Recent.
