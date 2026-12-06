@@ -274,6 +274,8 @@ public final class Lang {
         r("This panel runs Android ", "هذه الشاشة تعمل بنظام أندرويد ");
         r("What works on this panel, in sync in every room:\n", "ما يعمل على هذه الشاشة بتزامن في كل غرفة:\n");
         r("My playlists", "قوائمي");
+        r("Only YouTube links can be played in the rooms", "يمكن تشغيل روابط يوتيوب فقط في الغرف");
+        r("In YouTube: Share → Play in my rooms", "في يوتيوب: مشاركة ← تشغيل في غرفي");
         r("Add to playlist", "إضافة إلى قائمة");
         r("New playlist", "قائمة جديدة");
         r("Playlist name", "اسم القائمة");

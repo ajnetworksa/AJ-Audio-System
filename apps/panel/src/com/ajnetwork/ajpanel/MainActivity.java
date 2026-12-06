@@ -122,9 +122,39 @@ public class MainActivity extends Activity implements PanelService.Listener {
         root.addView(sheetLayer, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         show(NOW);
+        handleLink(getIntent(), 0);
     }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); shareSig = ""; }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); shareSig = ""; handleLink(i, 0); }
+
+    // ---- YouTube links (C16): shared from the YouTube app ("Play in my rooms") or pasted into Music search ----
+    /** a link handed over by LinkActivity; waits (up to ~10 s) for the music service right after start-up */
+    private void handleLink(Intent i, int tries) {
+        String text = i == null ? null : i.getStringExtra(LinkActivity.EXTRA);
+        if (text == null) return;
+        if (svc() == null && tries < 20) { h.postDelayed(() -> handleLink(i, tries + 1), 500); return; }
+        i.removeExtra(LinkActivity.EXTRA);
+        playLink(text, i.getStringExtra(LinkActivity.EXTRA + "_title"));
+    }
+    /** plays a YouTube / YouTube Music link where the Music page plays; false = not a YouTube link */
+    private boolean playLink(String text, String title) {
+        YouTube.Link l = YouTube.parse(text);
+        if (l == null) return false;
+        String t = target(), what = title == null || title.trim().isEmpty() ? "YouTube" : title.trim();
+        act(s -> s.playMedia(t, l.uri));
+        android.widget.Toast.makeText(this, Lang.tr("Playing “") + what + "” on " + targetName(), android.widget.Toast.LENGTH_LONG).show();
+        show(NOW);
+        return true;
+    }
+    /** the installed YouTube app (YouTube, YouTube for TV, YouTube Music), null = none */
+    private Intent youTubeApp() {
+        for (String pkg : YouTube.APPS) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+            if (i != null) return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return null;
+    }
 
     /** AJ Panel's own screen is in front (the floating Share button hides then) */
     static volatile boolean visible;
@@ -687,6 +717,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
         searchBox.setOnEditorActionListener((v, id, ev) -> {
             query = v.getText().toString().trim();
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
+            if (playLink(query, null)) { query = ""; return true; }   // a pasted YouTube link plays right away
             loadMusic();
             return true;
         });
@@ -728,6 +759,17 @@ public class MainActivity extends Activity implements PanelService.Listener {
             c.setOnClickListener(v -> { tab = t[0]; query = ""; openPl = null; searchBox.setText(""); renderTabs(); loadMusic(); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40)); p.setMarginEnd(dp(8));
             tabsRow.addView(c, p);
+        }
+        // the YouTube app (if this panel has it): watch there, then Share → "Play in my rooms" plays it everywhere in sync
+        Intent yt = youTubeApp();
+        if (yt != null) {
+            TextView c = pill(this, "▶ YouTube", 0); c.setTextSize(Theme.scale * 15); c.setMinHeight(dp(40)); c.setPaddingRelative(dp(18), 0, dp(18), 0);
+            c.setTextColor(0xFFFF4E45);
+            c.setOnClickListener(v -> {
+                android.widget.Toast.makeText(this, Lang.tr("In YouTube: Share → Play in my rooms"), android.widget.Toast.LENGTH_LONG).show();
+                try { startActivity(yt); } catch (Exception e) { Log.e("youtube app", e); }
+            });
+            tabsRow.addView(c, new LinearLayout.LayoutParams(-2, dp(40)));
         }
     }
 

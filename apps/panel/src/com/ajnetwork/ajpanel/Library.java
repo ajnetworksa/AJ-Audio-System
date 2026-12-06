@@ -124,6 +124,8 @@ public final class Library {
             if (sb.length() == 0 && !o.isNull("owner")) sb.append(o.optString("owner", ""));
             if (sb.length() == 0 && "radio".equals(it.type)) sb.append("Radio");
             if (sb.length() == 0 && "playlist".equals(it.type)) sb.append("Playlist");
+            // from YouTube Music (search results that are not in the library yet): say so
+            if (it.provider.startsWith("ytmusic") || it.uri.startsWith("ytmusic")) sb.append(sb.length() > 0 ? " · " : "").append("YouTube");
             it.sub = sb.toString();
             l.add(it);
         }

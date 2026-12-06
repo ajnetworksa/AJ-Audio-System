@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.ajnetwork.ajpanel" android:versionCode="50" android:versionName="0.12.0">
+    package="com.ajnetwork.ajpanel" android:versionCode="51" android:versionName="0.13.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -42,6 +42,15 @@
             android:taskAffinity="com.ajnetwork.ajpanel.call" android:showWhenLocked="true" android:turnScreenOn="true"
             android:configChanges="orientation|screenSize|keyboardHidden|locale|layoutDirection"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"/>
+        <!-- YouTube app → Share → "Play in my rooms": plays the video's sound through Music Assistant (C16) -->
+        <activity android:name=".LinkActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
+            android:label="Play in my rooms" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
         <!-- share this panel's sound (YouTube etc.) with other rooms -->
         <activity android:name=".ShareActivity" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true"/>

@@ -346,6 +346,16 @@ public class HaTest {
         Lang.ar = true; check(Lang.s("home").equals("الرئيسية") && Lang.f("lights_on", 3).startsWith("3 "), "Arabic strings"); Lang.ar = false;
         check(Dash.cleanName("Living Room Ceiling Light", "Living Room", "light.x").equals("Ceiling Light") && Dash.cleanName("Living Room", "Living Room", "light.x").equals("Living Room"), "cleanName");
         check(Dash.matchArea(ha.areas, "AJ Kitchen panel").equals("kitchen") && Dash.matchArea(ha.areas, "majlis").equals("majlis"), "matchArea");
+        // ---- YouTube links → Music Assistant (C16)
+        check("ytmusic://track/dQw4w9WgXcQ".equals(String.valueOf(YouTube.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s"))), "youtube watch link");
+        check("ytmusic://track/dQw4w9WgXcQ".equals(String.valueOf(YouTube.parse("Look at this! https://youtu.be/dQw4w9WgXcQ?si=abc"))), "youtu.be inside shared text");
+        check("ytmusic://track/dQw4w9WgXcQ".equals(String.valueOf(YouTube.parse("https://m.youtube.com/shorts/dQw4w9WgXcQ"))), "shorts link");
+        check("ytmusic://track/dQw4w9WgXcQ".equals(String.valueOf(YouTube.parse("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM"))), "youtube music link (video wins over mix)");
+        check("ytmusic://playlist/PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG".equals(String.valueOf(YouTube.parse("https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG"))), "playlist link");
+        check("ytmusic://album/OLAK5uy_kq2hUuq6dO1sN0Tf7J2xWdJ7SpJEhbXLk".equals(String.valueOf(YouTube.parse("https://music.youtube.com/playlist?list=OLAK5uy_kq2hUuq6dO1sN0Tf7J2xWdJ7SpJEhbXLk"))), "album link");
+        check(YouTube.parse("https://example.com/watch?v=dQw4w9WgXcQ") == null && YouTube.parse("hello") == null && YouTube.parse("https://notyoutube.com/watch?v=dQw4w9WgXcQ") == null, "other links ignored");
+        check(YouTube.parse("https://www.youtube.com/watch?v=short") == null, "bad video id ignored");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
