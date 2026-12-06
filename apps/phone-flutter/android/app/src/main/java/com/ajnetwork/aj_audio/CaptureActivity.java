@@ -30,6 +30,13 @@ public class CaptureActivity extends Activity {
             finish();
             return;
         }
+        // from the "Play in my room" offer (AutoRoute): that room becomes the target
+        String t = getIntent() == null ? null : getIntent().getStringExtra("target");
+        if (t != null && !t.isEmpty()) {
+            String n = getIntent().getStringExtra("targetName");
+            Capture.saveTarget(this, "", "", t, n == null ? "" : n);
+            AutoRoute.cancel(this);
+        }
         if (Capture.prefs(this).getString("target", "").isEmpty()) {
             Toast.makeText(this, "Open AJ Audio Client and pick a room or group first", Toast.LENGTH_LONG).show();
             finish();

@@ -26,6 +26,30 @@ class PhoneCapture {
     } catch (_) {}
   }
 
+  /// "Play in my room" offers (Android): when another app starts playing on this phone a notification offers to send
+  /// it to [room] (one tap; Spotify gets a Spotify Connect hint instead when the server has it). [autoStop]: stop
+  /// sending after 2 minutes of silence. [youTube]: YouTube links can play through Music Assistant (no capture).
+  static Future<void> route({
+    required String room,
+    required String roomName,
+    required bool offer,
+    required bool autoStop,
+    required bool spotifyConnect,
+    required bool youTube,
+  }) async {
+    if (!supported) return;
+    try {
+      await _ch.invokeMethod('route', {
+        'room': room,
+        'roomName': roomName,
+        'offer': offer,
+        'autoStop': autoStop,
+        'spotifyConnect': spotifyConnect,
+        'youTube': youTube,
+      });
+    } catch (_) {}
+  }
+
   static Future<Map<String, dynamic>> status() async {
     try {
       final r = await _ch.invokeMethod('status');

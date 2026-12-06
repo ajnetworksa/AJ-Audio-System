@@ -42,5 +42,35 @@ if "MediaWatch" not in s:
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
     """ + s[i:]
+# "Play in my room" offers: "Not now" button
+if "RouteReceiver" not in s:
+    i = s.rindex("</application>")
+    s = s[:i] + """    <receiver android:name=".AutoRoute$RouteReceiver" android:exported="false"/>
+    """ + s[i:]
+# YouTube app → Share → AJ Audio Client: plays the link in a room through Music Assistant (C16)
+if "android.intent.action.SEND" not in s:
+    import re
+    m = re.search(r'<activity[^>]*android:name="\.MainActivity"[^>]*>', s, re.S)
+    if m:
+        s = s[:m.end()] + """
+            <intent-filter android:label="Play in my rooms">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>""" + s[m.end():]
+    else:
+        print("WARNING: MainActivity not found – no share target")
+# Android 11+ package visibility: open Spotify from the offer, show app names (YouTube, Spotify …) in offers
+if "com.spotify.music" not in s:
+    q = """        <package android:name="com.spotify.music"/>
+        <package android:name="com.google.android.youtube"/>
+        <package android:name="com.google.android.apps.youtube.music"/>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+"""
+    if "<queries>" in s:
+        s = s.replace("<queries>", "<queries>\n" + q, 1)
+    else:
+        i = s.rindex("</manifest>")
+        s = s[:i] + "    <queries>\n" + q + "    </queries>\n" + s[i:]
 open(p, "w", encoding="utf-8").write(s)
 print("patched", p)

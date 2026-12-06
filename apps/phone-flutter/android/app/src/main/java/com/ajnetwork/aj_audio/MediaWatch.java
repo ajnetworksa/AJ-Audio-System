@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.provider.Settings;
@@ -17,15 +18,93 @@ import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Optional: with "notification access" the app can see which app plays on this phone and its song title + cover,
  * so the panels show them while "Play my phone" runs. The cover is served from a tiny web server on this phone
  * (port 12890) for Music Assistant's AriaCast plugin to fetch. Without access everything still plays.
+ * Also watches when another app STARTS playing → {@link AutoRoute} offers to play it in the user's room (O16).
  */
 public class MediaWatch extends NotificationListenerService {
     static final int ART_PORT = 12890;
+
+    // ---- sessions of other apps: playing → offer "Play in my room" ----
+    private MediaSessionManager msm;
+    private MediaSessionManager.OnActiveSessionsChangedListener sessions;
+    private final Map<MediaSession.Token, MediaController> controllers = new HashMap<>();
+    private final Map<MediaSession.Token, MediaController.Callback> callbacks = new HashMap<>();
+    private final Map<MediaSession.Token, Boolean> wasPlaying = new HashMap<>();
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    @Override public void onListenerConnected() {
+        super.onListenerConnected();
+        try {
+            msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+            ComponentName me = new ComponentName(this, MediaWatch.class);
+            sessions = this::onSessions;
+            msm.addOnActiveSessionsChangedListener(sessions, me, main);
+            onSessions(msm.getActiveSessions(me));
+        } catch (Exception ignored) { }
+    }
+
+    @Override public void onListenerDisconnected() {
+        try { if (msm != null && sessions != null) msm.removeOnActiveSessionsChangedListener(sessions); } catch (Exception ignored) { }
+        for (Map.Entry<MediaSession.Token, MediaController> e : controllers.entrySet()) {
+            MediaController.Callback cb = callbacks.get(e.getKey());
+            if (cb != null) try { e.getValue().unregisterCallback(cb); } catch (Exception ignored) { }
+        }
+        controllers.clear(); callbacks.clear(); wasPlaying.clear();
+        super.onListenerDisconnected();
+    }
+
+    private void onSessions(List<MediaController> list) {
+        if (list == null) list = new ArrayList<>();
+        List<MediaSession.Token> live = new ArrayList<>();
+        for (MediaController mc : list) {
+            if (getPackageName().equals(mc.getPackageName())) continue;
+            MediaSession.Token t = mc.getSessionToken();
+            live.add(t);
+            if (controllers.containsKey(t)) continue;
+            controllers.put(t, mc);
+            PlaybackState st = mc.getPlaybackState();
+            // already playing when we start watching (e.g. after a reboot): remember, don't offer
+            wasPlaying.put(t, st != null && st.getState() == PlaybackState.STATE_PLAYING);
+            MediaController.Callback cb = new MediaController.Callback() {
+                @Override public void onPlaybackStateChanged(PlaybackState s) { changed(mc, s); }
+                @Override public void onSessionDestroyed() { AutoRoute.onStopped(MediaWatch.this, mc.getPackageName()); }
+            };
+            callbacks.put(t, cb);
+            mc.registerCallback(cb, main);
+        }
+        for (MediaSession.Token t : new ArrayList<>(controllers.keySet())) {
+            if (live.contains(t)) continue;
+            MediaController mc = controllers.remove(t);
+            MediaController.Callback cb = callbacks.remove(t);
+            wasPlaying.remove(t);
+            if (mc != null && cb != null) try { mc.unregisterCallback(cb); } catch (Exception ignored) { }
+        }
+    }
+
+    private void changed(MediaController mc, PlaybackState s) {
+        MediaSession.Token t = mc.getSessionToken();
+        boolean now = s != null && s.getState() == PlaybackState.STATE_PLAYING;
+        Boolean before = wasPlaying.put(t, now);
+        if (now && !Boolean.TRUE.equals(before)) {
+            String app = mc.getPackageName(), title = "";
+            try { PackageManager pm = getPackageManager(); app = pm.getApplicationLabel(pm.getApplicationInfo(mc.getPackageName(), 0)).toString(); }
+            catch (Exception ignored) { }
+            MediaMetadata md = mc.getMetadata();
+            CharSequence ti = md == null ? null : md.getText(MediaMetadata.METADATA_KEY_TITLE);
+            if (ti != null) title = ti.toString();
+            AutoRoute.onPlaying(this, mc.getPackageName(), app, title);
+        } else if (!now && Boolean.TRUE.equals(before)) {
+            AutoRoute.onStopped(this, mc.getPackageName());
+        }
+    }
 
     static class Now { String app = "", title = "", artist = ""; Bitmap art; }
 

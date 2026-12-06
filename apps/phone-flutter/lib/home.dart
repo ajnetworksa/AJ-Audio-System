@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'ma.dart';
 import 'capture.dart';
+import 'music.dart';
+import 'share.dart';
 import 'updater.dart';
+import 'yt.dart';
 
 const _accent = Color(0xFF6BBC46); // brand green
 
-/// Three tabs: Playing (player + Play my phone), Groups, Rooms.
+/// Four tabs: Playing (my room + what plays + Play my phone), Music (library, my playlists, search, YouTube links),
+/// Groups, Rooms. Everything plays through Music Assistant on the panels – no Cast needed (O16).
 class HomePage extends StatefulWidget {
   final Ma ma;
   final VoidCallback onLogout;
@@ -16,7 +21,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<Map<String, dynamic>> players = [];
   Map<String, Map<String, dynamic>> aj = {};
   Set<String> airplay = {};
@@ -29,40 +34,375 @@ class _HomePageState extends State<HomePage> {
   String? capTarget;
   bool muteOn = true;
 
+  // my room (the user's own room: big controls on the Playing tab, default target of the Music tab)
+  String? myRoom;          // saved choice; null = found automatically
+  String? musicTarget;     // where the Music tab plays; null = my room
+  bool offerRoute = true, autoStop = true;
+  Set<String> domains = {};
+  int fails = 0;
+  bool foreground = true, busyRefresh = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      setState(() {
+        myRoom = p.getString('my_room');
+        offerRoute = p.getBool('offer_route') ?? true;
+        autoStop = p.getBool('auto_stop') ?? true;
+      });
+    });
     PhoneCapture.status().then((st) async {
       final m = st['mute'] != false;
       await PhoneCapture.configure(server: widget.ma.base, token: widget.ma.token, mute: m);
       if (mounted) setState(() { cap = st; muteOn = m; });
     });
+    widget.ma.me();
+    ShareIn.listen(onShared);
     refresh();
-    timer = Timer.periodic(const Duration(seconds: 2), (_) => refresh());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     super.dispose();
   }
 
+  /// no polling while the app is in the background (battery, and no "server not reachable" after sleep)
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    final fg = s == AppLifecycleState.resumed;
+    if (fg == foreground) return;
+    foreground = fg;
+    timer?.cancel();
+    if (fg) {
+      fails = 0;
+      refresh();
+    }
+  }
+
+  /// next refresh: every 2 s while fine; after errors 4, 8 … 30 s so a sleeping server isn't hammered
+  void schedule() {
+    timer?.cancel();
+    if (!foreground || !mounted) return;
+    final s = fails == 0 ? 2 : (fails > 4 ? 30 : const [4, 8, 16, 30][fails - 1]);
+    timer = Timer(Duration(seconds: s), refresh);
+  }
+
   Future<void> refresh() async {
+    if (busyRefresh) return;
+    busyRefresh = true;
     try {
       final all = await widget.ma.players();
       final a = await widget.ma.ajPanels();
-      if (tick++ % 10 == 0) airplay = await widget.ma.airplayReceiverPlayers();
+      if (tick++ % 10 == 0) {
+        airplay = await widget.ma.airplayReceiverPlayers();
+        domains = await widget.ma.domains();
+      }
       if (PhoneCapture.supported) cap = await PhoneCapture.status();
       // hidden/disabled players and Music Assistant's own AirPlay receivers found again by its AirPlay provider
       all.removeWhere((p) => p['hide_in_ui'] == true || p['enabled'] == false || '${p['name']}'.endsWith('| Music Assistant'));
       all.sort((x, y) => '${x['name']}'.toLowerCase().compareTo('${y['name']}'.toLowerCase()));
+      fails = 0;
       if (mounted) setState(() { players = all; aj = a; error = ''; });
+      if (tick % 10 == 1) pushRoute();   // my room / server abilities → native offers (first load, then every ~20 s)
     } on MaException catch (e) {
-      if (e.code == 401) widget.onLogout();
-      if (mounted) setState(() => error = e.toString());
+      fails++;
+      if (e.code == 401) {
+        widget.onLogout();
+        return;
+      }
+      if (mounted) setState(() => error = e.message.length > 160 ? e.message.substring(0, 160) : e.message);
     } catch (e) {
-      if (mounted) setState(() => error = 'Server not reachable: $e');
+      fails++;
+      // one missed answer is normal on Wi-Fi: only say something after a few
+      if (mounted && fails >= 2) setState(() => error = 'Can\'t reach the music server (${widget.ma.base}) – trying again…');
+    } finally {
+      busyRefresh = false;
+      schedule();
     }
+  }
+
+  // ---------- my room ----------
+  /// the saved room, else the panel this user is signed in on (AJ server), else the only/first room
+  String? get myRoomId {
+    if (myRoom != null && byId(myRoom) != null) return myRoom;
+    final me = widget.ma.displayName.toLowerCase();
+    if (me.isNotEmpty) {
+      for (final r in rooms) {
+        final u = '${aj[r['player_id']]?['user_display_name'] ?? ''}'.toLowerCase();
+        if (u == me) return r['player_id'] as String;
+      }
+    }
+    final live = rooms.where((r) => r['available'] != false).toList();
+    return live.isEmpty ? null : live.first['player_id'] as String;
+  }
+
+  Future<void> setMyRoom(String id) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('my_room', id);
+    setState(() => myRoom = id);
+    pushRoute();
+  }
+
+  /// tell the native side (Android) where "Play in my room" offers go and what the server can do
+  void pushRoute() {
+    final id = myRoomId;
+    if (id == null) return;
+    PhoneCapture.route(
+      room: id,
+      roomName: nameOf(id),
+      offer: offerRoute,
+      autoStop: autoStop,
+      spotifyConnect: domains.contains('spotify_connect'),
+      youTube: domains.contains('ytmusic'),
+    );
+  }
+
+  /// the room or group a room plays in right now (transport goes there)
+  String zoneOf(String id) {
+    final p = byId(id);
+    return '${p?['synced_to'] ?? p?['active_group'] ?? id}';
+  }
+
+  Future<String?> pickRoom({String title = 'Play on', bool groups = true}) => showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+            child: ListView(shrinkWrap: true, children: [
+              ListTile(title: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              if (groups)
+                for (final g in [...savedGroups, ...tempGroups])
+                  ListTile(
+                    leading: const Icon(Icons.speaker_group, color: _accent),
+                    title: Text(isGroupPlayer(g) ? '${g['name']}' : '${g['name']} + ${members(g).length - 1}'),
+                    subtitle: Text(members(g).where((m) => m != g['player_id'] || !isGroupPlayer(g)).map(nameOf).join(', '),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () => Navigator.pop(c, g['player_id'] as String),
+                  ),
+              for (final r in rooms.where((r) => r['available'] != false))
+                ListTile(
+                  leading: Icon(r['player_id'] == myRoomId ? Icons.home : Icons.speaker),
+                  title: Text('${r['name']}'),
+                  subtitle: r['player_id'] == myRoomId ? const Text('my room') : null,
+                  onTap: () => Navigator.pop(c, r['player_id'] as String),
+                ),
+            ]),
+          ),
+        ),
+      );
+
+  /// Music tab / shared links: play straight on a room or group through Music Assistant
+  Future<void> playOn(String uri, String label, {String option = 'replace'}) async {
+    final t = musicTarget != null && byId(musicTarget) != null ? musicTarget : myRoomId;
+    if (t == null) {
+      toast('No room to play on');
+      return;
+    }
+    if (cap['running'] == true && cap['target'] == t) {
+      await PhoneCapture.stop();   // the phone's sound was playing there: the new music takes over
+    }
+    // my room in a group → the whole group gets the music (like the panel: "where this room plays now")
+    final q = musicTarget != null ? t : zoneOf(t);
+    await run(() => widget.ma.playMedia(q, uri, option: option),
+        ok: option == 'replace' ? 'Playing “$label” on ${nameOf(t)}' : (option == 'next' ? 'Plays next' : 'Added to the queue'));
+  }
+
+  /// a link shared to the app (YouTube → Share → AJ Audio Client)
+  Future<void> onShared(String text) async {
+    final link = parseYouTube(text);
+    if (link == null) {
+      toast('Only YouTube links can be played in the rooms');
+      return;
+    }
+    if (players.isEmpty) await refresh();
+    if (!mounted) return;
+    final where = await pickRoom(title: 'Play this YouTube link on');
+    if (where == null) return;
+    await run(() => widget.ma.playMedia(where, link.uri), ok: 'Playing on ${nameOf(where)}');
+    if (!domains.contains('ytmusic') && domains.isNotEmpty) {
+      toast('If nothing plays: YouTube Music must be added in Music Assistant first');
+    }
+  }
+
+  Widget myRoomCard() {
+    final id = myRoomId;
+    if (id == null) return const SizedBox.shrink();
+    final p = byId(id)!;
+    final zone = zoneOf(id);
+    final z = byId(zone) ?? p;
+    final inGroup = zone != id;
+    final m = z['current_media'] as Map<String, dynamic>?;
+    final img = imageUrl(m);
+    final title = '${m?['title'] ?? ''}';
+    final artist = '${m?['artist'] ?? ''}';
+    final playing = z['playback_state'] == 'playing';
+    final offline = p['available'] == false;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(colors: [Color(0xFF1C3524), Color(0xFF141B29)]),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.home, color: _accent, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('My room · ${p['name']}${offline ? ' (offline)' : ''}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            onPressed: () async {
+              final r = await pickRoom(title: 'My room', groups: false);
+              if (r != null) setMyRoom(r);
+            },
+            child: const Text('Change'),
+          ),
+        ]),
+        Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: img == null
+                ? Container(width: 56, height: 56, color: const Color(0xFF1C2638), child: const Icon(Icons.music_note, color: Colors.white38))
+                : Image.network(img, width: 56, height: 56, fit: BoxFit.cover, cacheWidth: 168,
+                    headers: {if (widget.ma.token.isNotEmpty) 'Authorization': 'Bearer ${widget.ma.token}'},
+                    errorBuilder: (_, __, ___) => Container(width: 56, height: 56, color: const Color(0xFF1C2638), child: const Icon(Icons.music_note, color: Colors.white38))),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title.isEmpty ? (z['playback_state'] == 'idle' || z['playback_state'] == null ? 'Nothing playing' : '${z['playback_state']}') : title,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+              Text([if (artist.isNotEmpty) artist, if (inGroup) 'with ${nameOf(zone)}'].join(' · '),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70)),
+            ]),
+          ),
+        ]),
+        Row(children: [
+          IconButton(icon: const Icon(Icons.skip_previous), onPressed: () => run(() => widget.ma.simple('previous', zone))),
+          IconButton(
+            iconSize: 44,
+            icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_filled, color: _accent),
+            onPressed: () => playPause(z),
+          ),
+          IconButton(icon: const Icon(Icons.skip_next), onPressed: () => run(() => widget.ma.simple('next', zone))),
+          const Spacer(),
+          if (inGroup)
+            IconButton(tooltip: 'Leave the group', icon: const Icon(Icons.link_off), onPressed: () => run(() => widget.ma.ungroup(id), ok: 'Left the group')),
+          IconButton(
+            tooltip: 'Music',
+            icon: const Icon(Icons.library_music),
+            onPressed: () => setState(() { musicTarget = null; tab = 1; }),
+          ),
+        ]),
+        Row(children: [
+          IconButton(
+            icon: Icon(p['volume_muted'] == true ? Icons.volume_off : Icons.volume_down, color: Colors.white70),
+            onPressed: () => run(() => widget.ma.mute(id, !(p['volume_muted'] == true))),
+          ),
+          Expanded(child: volumeSlider(id, p['volume_level'] as num?, (v) => widget.ma.volume(id, v))),
+        ]),
+      ]),
+    );
+  }
+
+  // ---------- settings ----------
+  Future<void> openSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final yt = domains.contains('ytmusic');
+          final spotify = domains.contains('spotify_connect');
+          final room = myRoomId == null ? '-' : nameOf(myRoomId!);
+          return SafeArea(
+            child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 8, 8, 16), children: [
+              const ListTile(title: Text('Settings', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+              ListTile(
+                leading: const Icon(Icons.home, color: _accent),
+                title: const Text('My room'),
+                subtitle: Text(room),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  final r = await pickRoom(title: 'My room', groups: false);
+                  if (r != null) {
+                    await setMyRoom(r);
+                    set(() {});
+                  }
+                },
+              ),
+              if (PhoneCapture.supported) ...[
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: Text('Offer to play in $room'),
+                  subtitle: const Text('When an app starts music on this phone, a notification offers to send it to your room (one tap). '
+                      'Needs "notification access" for AJ Audio.'),
+                  value: offerRoute,
+                  onChanged: (v) async {
+                    (await SharedPreferences.getInstance()).setBool('offer_route', v);
+                    setState(() => offerRoute = v);
+                    set(() {});
+                    pushRoute();
+                    if (v && cap['songInfo'] != true) PhoneCapture.openSongInfoSettings();
+                  },
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.timer_outlined),
+                  title: const Text('Stop sending after 2 minutes of silence'),
+                  subtitle: const Text('"Play my phone" ends by itself when nothing plays any more'),
+                  value: autoStop,
+                  onChanged: (v) async {
+                    (await SharedPreferences.getInstance()).setBool('auto_stop', v);
+                    setState(() => autoStop = v);
+                    set(() {});
+                    pushRoute();
+                  },
+                ),
+              ],
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.smart_display, color: yt ? Colors.redAccent : Colors.white38),
+                title: Text(yt ? 'YouTube Music: ready' : 'YouTube Music: not added yet'),
+                subtitle: Text(yt
+                    ? 'Search YouTube Music in the Music tab. YouTube app → Share → ${Platform.isAndroid ? 'AJ Audio Client' : 'Copy link, then Paste in Music'} plays any video\'s sound in your rooms.'
+                    : 'Your installer adds YouTube Music in Music Assistant (one time, with a YouTube Music Premium account).'),
+              ),
+              ListTile(
+                leading: Icon(Icons.speaker, color: spotify ? _accent : Colors.white38),
+                title: Text(spotify ? 'Spotify: use Spotify Connect' : 'Spotify'),
+                subtitle: Text(spotify
+                    ? 'In Spotify tap the devices icon and pick your room – best sound, the phone stays free.'
+                    : (Platform.isAndroid ? 'Use "Play my phone".' : 'Use AirPlay: Control Centre → AirPlay → your room.')),
+              ),
+              if (Platform.isIOS)
+                const ListTile(
+                  leading: Icon(Icons.airplay),
+                  title: Text('Other apps on iPhone'),
+                  subtitle: Text('Control Centre → AirPlay → "<room or group> | Music Assistant".'),
+                ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: Text('Sign out${widget.ma.displayName.isEmpty ? '' : ' (${widget.ma.displayName})'}'),
+                onTap: () {
+                  Navigator.pop(c);
+                  widget.ma.forgetMe();
+                  widget.onLogout();
+                },
+              ),
+            ]),
+          );
+        },
+      ),
+    );
   }
 
   // ---------- model helpers ----------
@@ -217,7 +557,7 @@ class _HomePageState extends State<HomePage> {
   List<Map<String, dynamic>> get targets => [...savedGroups, ...tempGroups, ...rooms.where((r) => r['available'] != false && !tempGroups.contains(r))];
 
   Future<void> startCapture() async {
-    final id = capTarget ?? (targets.isEmpty ? null : targets.first['player_id'] as String);
+    final id = capTarget ?? myRoomId ?? (targets.isEmpty ? null : targets.first['player_id'] as String);
     if (id == null) {
       toast('No room or group to play on');
       return;
@@ -230,7 +570,10 @@ class _HomePageState extends State<HomePage> {
     final running = cap['running'] == true;
     final err = '${cap['error'] ?? ''}';
     final list = targets;
-    final sel = capTarget != null && list.any((t) => t['player_id'] == capTarget) ? capTarget : (list.isEmpty ? null : list.first['player_id'] as String);
+    final mine = myRoomId;
+    final sel = capTarget != null && list.any((t) => t['player_id'] == capTarget)
+        ? capTarget
+        : (mine != null && list.any((t) => t['player_id'] == mine) ? mine : (list.isEmpty ? null : list.first['player_id'] as String));
     return Container(
       margin: const EdgeInsets.fromLTRB(4, 8, 4, 4),
       padding: const EdgeInsets.all(16),
@@ -466,6 +809,17 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget errorBanner() => Container(
+        margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: const Color(0x33FF8A80), borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          const Icon(Icons.wifi_off, size: 18, color: Color(0xFFFF8A80)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(error, style: const TextStyle(color: Color(0xFFFFCDC8)))),
+        ]),
+      );
+
   Widget header(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
         child: Text(t, style: const TextStyle(fontSize: 14, color: Colors.white60, fontWeight: FontWeight.w600, letterSpacing: 1)),
@@ -617,19 +971,22 @@ class _HomePageState extends State<HomePage> {
       // 0 – Home: the player + play my phone
       [
         const UpdateBanner(appName: 'AJ Audio Client'),
+        myRoomCard(),
         nowPlaying(),
         if (PhoneCapture.supported) captureCard(),
         songInfoHint(),
         const SizedBox(height: 24),
       ],
-      // 1 – Groups
+      // 1 – Music (own scroll view, see body)
+      <Widget>[],
+      // 2 – Groups
       [
         if (saved.isEmpty && temp.isEmpty)
           const Padding(padding: EdgeInsets.all(16), child: Text('No groups yet – tap "New group".', style: TextStyle(color: Colors.white54))),
         ...saved.map((g) => groupCard(g, saved: true)),
         ...temp.map((g) => groupCard(g, saved: false)),
       ],
-      // 2 – Rooms
+      // 3 – Rooms
       [...rooms.map(roomCard)],
     ];
     return Scaffold(
@@ -638,10 +995,10 @@ class _HomePageState extends State<HomePage> {
         title: Row(children: [
           Image.asset('assets/logo_mark.png', height: 30),
           const SizedBox(width: 10),
-          Text(const ['AJ Audio', 'Groups', 'Rooms'][tab], style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(const ['AJ Audio', 'Music', 'Groups', 'Rooms'][tab], style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
         actions: [
-          if (tab == 1)
+          if (tab == 2)
             IconButton(
               tooltip: 'AirPlay receiver on for all saved groups',
               icon: const Icon(Icons.airplay),
@@ -653,10 +1010,10 @@ class _HomePageState extends State<HomePage> {
               }, ok: 'AirPlay receiver enabled for all saved groups'),
             ),
           IconButton(icon: const Icon(Icons.refresh), onPressed: refresh),
-          IconButton(icon: const Icon(Icons.logout), onPressed: widget.onLogout),
+          IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings), onPressed: openSettings),
         ],
       ),
-      floatingActionButton: tab == 1
+      floatingActionButton: tab == 2
           ? FloatingActionButton.extended(onPressed: () => newGroup(), icon: const Icon(Icons.add), label: const Text('New group'))
           : null,
       bottomNavigationBar: NavigationBar(
@@ -664,18 +1021,37 @@ class _HomePageState extends State<HomePage> {
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: 'Playing'),
+          NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Music'),
           NavigationDestination(icon: Icon(Icons.speaker_group_outlined), selectedIcon: Icon(Icons.speaker_group), label: 'Groups'),
           NavigationDestination(icon: Icon(Icons.speaker_outlined), selectedIcon: Icon(Icons.speaker), label: 'Rooms'),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: refresh,
-        child: ListView(padding: const EdgeInsets.all(8), children: [
-          if (error.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(error, style: const TextStyle(color: Colors.redAccent))),
-          ...pages[tab],
-          const SizedBox(height: 90),
-        ]),
-      ),
+      body: tab == 1
+          ? Column(children: [
+              if (error.isNotEmpty) errorBanner(),
+              Expanded(
+                child: MusicPage(
+                  ma: widget.ma,
+                  targetName: () {
+                    final t = musicTarget != null && byId(musicTarget) != null ? musicTarget : myRoomId;
+                    return t == null ? '…' : nameOf(t);
+                  }(),
+                  onPickTarget: () async {
+                    final t = await pickRoom();
+                    if (t != null) setState(() => musicTarget = t);
+                  },
+                  play: playOn,
+                ),
+              ),
+            ])
+          : RefreshIndicator(
+              onRefresh: refresh,
+              child: ListView(padding: const EdgeInsets.all(8), children: [
+                if (error.isNotEmpty) errorBanner(),
+                ...pages[tab],
+                const SizedBox(height: 90),
+              ]),
+            ),
     );
   }
 }

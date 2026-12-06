@@ -35,6 +35,8 @@ import java.nio.charset.StandardCharsets;
  * and streams it live to Music Assistant's AriaCast Receiver (ws://server:12889, 48 kHz stereo PCM,
  * 20 ms frames), then tells Music Assistant to play that source on the chosen room/group.
  * Apps that forbid capture (some video/DRM apps) stay silent – Android rule.
+ * Stable (0.8): reconnects by itself when Wi-Fi or the server drops (up to 90 s, the room picks up again), and – when
+ * "stop after 2 minutes of silence" is on – ends by itself when nothing plays any more.
  */
 @TargetApi(29)
 public class CaptureService extends Service {
@@ -143,7 +145,7 @@ public class CaptureService extends Service {
             // the music server must run the AriaCast Receiver plugin (port 12889)
             String inst = ariaInstance(server, token);
             try {
-                audio = connectAudio(server, token, host, inst);
+                audio = connectAudio(server, token, host, inst, target);
                 meta = new AriaWs(host, PORT, "/metadata", null);
                 openStats(host);
             } catch (java.io.IOException e) {
@@ -180,14 +182,81 @@ public class CaptureService extends Service {
     }
 
     private volatile Exception pumpError;
+    /** nothing played for 2 minutes and the user wants it to end by itself */
+    static class QuietStop extends Exception { QuietStop() { super("silence"); } }
+    private static String msg(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
+
+    /** sends the sound; when the server / Wi-Fi drops it reconnects (keeps capturing) for up to 90 s before giving up */
     private void pumpSafe() {
-        try { pump(); } catch (Exception e) { if (running) { pumpError = e; fail(e.getMessage() == null ? e.toString() : e.getMessage()); } }
+        boolean connected = true;
+        long downSince = 0;
+        while (running) {
+            if (connected) {
+                try { pump(); return; }
+                catch (QuietStop q) { if (running) quietStop(); return; }
+                catch (Exception e) {
+                    if (!running) return;
+                    if (msg(e).startsWith("capture error")) { pumpError = e; fail(msg(e)); return; }
+                    connected = false; downSince = System.currentTimeMillis();
+                    Log.w(TAG, "connection lost – reconnecting: " + msg(e));
+                    status("Reconnecting to the music server…", "Wi-Fi or the server dropped – your room picks up again by itself");
+                }
+            }
+            if (System.currentTimeMillis() - downSince > 90_000) {
+                pumpError = new IllegalStateException("Lost the music server for 90 s – check the Wi-Fi, then start again");
+                fail(pumpError.getMessage());
+                return;
+            }
+            try { Thread.sleep(2500); } catch (InterruptedException ie) { return; }
+            if (!running) return;
+            try {
+                reconnect();
+                connected = true;
+                Log.i(TAG, "reconnected");
+                status("Playing phone audio on " + Capture.prefs(this).getString("targetName", ""), "Tap Stop to end");
+            } catch (Exception r) { Log.i(TAG, "reconnect failed: " + msg(r)); }
+        }
+    }
+
+    private void status(String title, String text) {
+        try { getSystemService(NotificationManager.class).notify(NID, notification(title, text, true)); } catch (Exception ignored) { }
+    }
+
+    /** new connections to the AriaCast/AJ Cast receiver, then the room plays that source again */
+    private void reconnect() throws Exception {
+        String server = Capture.prefs(this).getString("server", "");
+        String token = Capture.prefs(this).getString("token", "");
+        String target = Capture.prefs(this).getString("target", "");
+        String host = Uri.parse(server).getHost();
+        AriaWs a = audio, m = meta;
+        if (a != null) a.close();
+        if (m != null) m.close();
+        if (stats != null) { stats.close(); stats = null; }
+        String inst = ariaInstance(server, token);
+        audio = connectAudio(server, token, host, inst, target);
+        meta = new AriaWs(host, PORT, "/metadata", null);
+        openStats(host);
+        lastMeta = "";
+        for (int i = 0; i < 10; i++) audio.sendBinary(SILENCE);   // the receiver drops a source that sends nothing
+        api(server, token, "players/cmd/select_source", new JSONObject().put("player_id", target).put("source", inst));
+    }
+
+    private void quietStop() {
+        lastError = "";
+        Log.i(TAG, "nothing played for 2 minutes – stopping");
+        try {
+            getSystemService(NotificationManager.class).notify(NID + 1,
+                    notification("Play my phone ended", "Nothing played for 2 minutes – start it again any time", false));
+        } catch (Exception ignored) { }
+        stopAll();
+        stopSelf();
     }
 
     private void pump() throws Exception {
         {
             byte[] frame = new byte[FRAME];
-            long soundSince = 0, silentSince = 0;
+            long soundSince = 0, silentSince = 0, lastSound = System.currentTimeMillis();
+            boolean autoStop = AutoRoute.autoStop(this);
             boolean muteOk = !Capture.prefs(this).getBoolean("mute_breaks_capture", false) && Capture.prefs(this).getBoolean("mute_phone", true);
             while (running) {
                 int off = 0;
@@ -204,6 +273,8 @@ public class CaptureService extends Service {
                 // silence (its capture follows the volume), unmute again and remember that for next time
                 boolean silent = isSilent(frame);
                 long now = System.currentTimeMillis();
+                if (!silent) lastSound = now;
+                else if (autoStop && now - lastSound > 120_000) throw new QuietStop();
                 if (muteOk && !mutedByUs && !silent) {
                     if (soundSince == 0) soundSince = now;
                     if (now - soundSince > 800) { mutePhone(true); silentSince = 0; }
@@ -278,12 +349,14 @@ public class CaptureService extends Service {
         lastError = msg;
         Log.w(TAG, "failed: " + msg);
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.notify(NID + 1, notification("Play my phone stopped", msg));
+        nm.notify(NID + 1, notification("Play my phone stopped", msg, false));
         stopAll();
         stopSelf();
     }
 
-    private Notification notification(String title, String text) {
+    private Notification notification(String title, String text) { return notification(title, text, running); }
+
+    private Notification notification(String title, String text, boolean ongoing) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("capture", "Play my phone", NotificationManager.IMPORTANCE_LOW));
         PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, CaptureService.class).setAction(ACTION_STOP),
@@ -295,7 +368,7 @@ public class CaptureService extends Service {
                 .setContentTitle(title).setContentText(text)
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
-                .setOngoing(running)
+                .setOngoing(ongoing)
                 .build();
     }
 
@@ -370,7 +443,7 @@ public class CaptureService extends Service {
     // and refuses everyone else (403). If nobody really plays its sound, reload the plugin: with this login if it
     // is an admin, otherwise ask a panel (panels hold a repair token from the Installer). Also wait while the
     // plugin restarts (port closed for a few seconds).
-    private AriaWs connectAudio(String server, String token, String host, String inst) throws Exception {
+    private AriaWs connectAudio(String server, String token, String host, String inst, String target) throws Exception {
         Exception last = null;
         boolean repaired = false;
         for (int attempt = 0; attempt < 8 && running; attempt++) {
@@ -381,7 +454,7 @@ public class CaptureService extends Service {
                 String m = String.valueOf(e.getMessage());
                 if (m.contains("still connected")) {
                     if (repaired) { Thread.sleep(1500); continue; }
-                    String who = activeUser(server, token, inst);
+                    String who = activeUser(server, token, inst, target);
                     if (who != null) throw new IllegalStateException(who + " is already playing phone/panel sound – only one at a time. Stop it there first.");
                     if (!repair(server, token, inst)) throw new IllegalStateException("The music server's AriaCast Receiver is blocked by an old connection. In Music Assistant: Settings → Plugins → AriaCast Receiver → ⋮ → Reload.");
                     repaired = true;
@@ -397,12 +470,14 @@ public class CaptureService extends Service {
         throw last == null ? new IllegalStateException("stopped") : last;
     }
 
-    private static String activeUser(String server, String token, String inst) {
+    /** who else plays the receiver's sound now; our own room/group (a dead connection of ours, e.g. after a Wi-Fi drop) doesn't count */
+    private static String activeUser(String server, String token, String inst, String target) {
         try {
             Object all = api(server, token, "players/all", new JSONObject());
             if (all instanceof JSONArray) for (int i = 0; i < ((JSONArray) all).length(); i++) {
                 JSONObject p = ((JSONArray) all).optJSONObject(i);
-                if (p != null && inst.equals(p.optString("active_source")) && "playing".equals(p.optString("playback_state")))
+                if (p == null || target.equals(p.optString("player_id")) || target.equals(p.optString("synced_to")) || target.equals(p.optString("active_group"))) continue;
+                if (inst.equals(p.optString("active_source")) && "playing".equals(p.optString("playback_state")))
                     return p.optString("display_name", p.optString("name", "Another device"));
             }
         } catch (Exception ignored) { }
