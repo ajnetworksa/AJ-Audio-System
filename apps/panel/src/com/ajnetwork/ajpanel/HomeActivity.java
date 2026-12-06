@@ -153,14 +153,28 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         root.addView(new Nav.Backdrop(this), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout row = new LinearLayout(this);
         nav = buildNav();
-        row.addView(nav, new LinearLayout.LayoutParams(u(116), -1));
         LinearLayout main = new LinearLayout(this); main.setOrientation(LinearLayout.VERTICAL);
-        main.setPaddingRelative(0, u(22), u(28), u(24));
-        main.addView(buildHeader(), new LinearLayout.LayoutParams(-1, u(44)));
         content = new FrameLayout(this);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1); cp.topMargin = u(16);
-        main.addView(content, cp);
-        row.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1);
+        if (Kit.compact) {
+            // 4" panel: header · page · bottom bar, everything full size
+            row.setOrientation(LinearLayout.VERTICAL);
+            main.setPaddingRelative(u(14), u(10), u(14), u(6));
+            main.addView(buildHeader(), new LinearLayout.LayoutParams(-1, u(44)));
+            cp.topMargin = u(10);
+            main.addView(content, cp);
+            row.addView(main, new LinearLayout.LayoutParams(-1, 0, 1));
+            View bar = Nav.holder(nav);
+            GradientDrawable bb = new GradientDrawable(); bb.setColor(skin.dark ? 0xCC15171B : 0xE6FFFFFF); bar.setBackground(bb);
+            row.addView(bar, new LinearLayout.LayoutParams(-1, u(Nav.BAR_H)));
+        } else {
+            row.addView(nav, new LinearLayout.LayoutParams(u(116), -1));
+            main.setPaddingRelative(0, u(22), u(28), u(24));
+            main.addView(buildHeader(), new LinearLayout.LayoutParams(-1, u(44)));
+            cp.topMargin = u(16);
+            main.addView(content, cp);
+            row.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
+        }
         root.addView(row, new FrameLayout.LayoutParams(-1, -1));
         overlay = new FrameLayout(this);
         root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
@@ -183,8 +197,9 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         hOwner = tv(this, "", 12, skin.accent, BOLD); hOwner.setLetterSpacing(Lang.ar ? 0 : 0.14f);
         titles.addView(hOwner);
         LinearLayout tr = new LinearLayout(this); tr.setGravity(Gravity.BOTTOM);
-        hTitle = tv(this, "", 26, skin.text, MED);
+        hTitle = tv(this, "", Kit.compact ? 22 : 26, skin.text, MED);
         hStatus = tv(this, "", 15, skin.sub, REG); hStatus.setPaddingRelative(u(14), 0, 0, u(3));
+        if (Kit.compact) { hStatus.setVisibility(View.GONE); hOwner.setVisibility(View.GONE); }
         tr.addView(hTitle); tr.addView(hStatus, new LinearLayout.LayoutParams(0, -2, 1));
         titles.addView(tr);
         hd.addView(titles, new LinearLayout.LayoutParams(0, -1, 1));
@@ -223,7 +238,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         }
         hTitle.setText(title);
         hOwner.setText(Lang.ar ? owner : owner.toUpperCase(Locale.ROOT));
-        hOwner.setVisibility(owner.isEmpty() ? View.GONE : View.VISIBLE);
+        hOwner.setVisibility(owner.isEmpty() || Kit.compact ? View.GONE : View.VISIBLE);
         hStatus.setText(status);
         // chips: alarms / open doors / HA connection / Zigbee
         hChips.removeAllViews();
@@ -252,8 +267,9 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         }
     }
     private View addChip(int g, String t, int bg, int fg) {
+        if (Kit.compact && t.length() > 14) t = t.substring(0, 13) + "…";
         LinearLayout c = chip(this, g, t, bg, fg, 38);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, u(38)); p.setMarginStart(u(10));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, u(38)); p.setMarginStart(u(Kit.compact ? 6 : 10));
         hChips.addView(c, p);
         return c;
     }
@@ -294,7 +310,10 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     private void track(String id, View v) { List<View> l = views.get(id); if (l == null) views.put(id, l = new ArrayList<>()); l.add(v); }
     private Tiles.TileView tile(Dash.Tile t) { Tiles.TileView v = new Tiles.TileView(this, t, this); track(t.id, v); return v; }
 
-    private boolean wide() { return wU - 116 - 28 >= 1000; }
+    private boolean wide() { return !Kit.compact && wU - 116 - 28 >= 1000; }
+    /** columns / row height for a page grid: compact panels get at most 2 columns and shorter tiles */
+    private int cols(int normal) { return Kit.compact ? Math.min(normal, 2) : normal; }
+    private int rowH(int normal) { return Kit.compact ? Math.min(normal, 150) : normal; }
 
     private void buildHome() {
         DashHub hub = hub();
@@ -305,6 +324,22 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         boolean noHa = hub == null || hub.ha == null;
         Ha a = ha();
         boolean hasEnergy = a.energyToday >= 0;
+        if (Kit.compact) {
+            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+            col.addView(clock, new LinearLayout.LayoutParams(-1, u(150)));
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, u(128)); mp.topMargin = u(10);
+            col.addView(music, mp);
+            if (noHa) { LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = u(10); col.addView(setupCard(), sp); }
+            else {
+                Flow f = new Flow(this, 2, 140, 10);
+                for (Dash.Tile t : d.favs) f.addView(tile(t), new Flow.Span(1));
+                if (hasEnergy) { energy = new Tiles.EnergyCard(this, a); f.addView(energy, new Flow.Span(2)); }
+                LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, -2); fp.topMargin = u(10);
+                col.addView(f, fp);
+            }
+            content.addView(scroll(col));
+            return;
+        }
         if (wide()) {
             Grid g = new Grid(this, 4, 3, 360, 14);
             g.addView(clock, new Grid.Cell(0, 0, 1, 3));
@@ -404,7 +439,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         Dash d = dash();
         if (d.rooms.isEmpty()) { showEmpty("no_devices"); return; }
         int cols = wide() ? 3 : 2;
-        Flow f = new Flow(this, cols, 180, 14);
+        Flow f = new Flow(this, cols, rowH(180), Kit.compact ? 10 : 14);
         for (Dash.Room r : d.rooms) {
             Tiles.RoomCard c = new Tiles.RoomCard(this, d, r, this, () -> { roomId = r.id; showPage(ROOM); });
             roomCards.add(c);
@@ -422,8 +457,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         back.setOnClickListener(v -> showPage(ROOMS));
         bar.addView(back, new LinearLayout.LayoutParams(-2, u(44)));
         col.addView(bar, new LinearLayout.LayoutParams(-1, u(44)));
-        int cols = wide() ? 4 : 3;
-        Flow f = new Flow(this, cols, 210, 14);
+        int cols = cols(wide() ? 4 : 3);
+        Flow f = new Flow(this, cols, rowH(210), Kit.compact ? 10 : 14);
         for (Dash.Tile c : r.cameras) f.addView(cameraCard(c), new Flow.Span(2));
         for (Dash.Tile t : r.tiles) f.addView(tile(t), new Flow.Span(t.kind.equals(Dash.CLIMATE) && cols >= 4 ? 1 : 1));
         if (r.tiles.isEmpty() && r.cameras.isEmpty()) { col.addView(emptyText("no_devices"), new LinearLayout.LayoutParams(-1, -1)); content.addView(col); return; }
@@ -447,7 +482,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, u(44)); bp.setMarginStart(u(10)); bar.addView(b, bp);
             col.addView(bar, new LinearLayout.LayoutParams(-1, u(44)));
         }
-        Flow f = new Flow(this, wide() ? 4 : 3, 200, 14);
+        Flow f = new Flow(this, cols(wide() ? 4 : 3), rowH(200), Kit.compact ? 10 : 14);
         int n = 0;
         for (Dash.Tile t : d.scenes) if (all || d.mine.id.equals(t.area)) { f.addView(tile(t), new Flow.Span(1)); n++; }
         if (n == 0) { showEmpty("no_scenes"); return; }
@@ -458,8 +493,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
 
     private void buildClimate() {
         Dash d = dash(); Ha a = ha();
-        int cols = wide() ? 4 : 3;
-        Flow f = new Flow(this, cols, 210, 14);
+        int cols = cols(wide() ? 4 : 3);
+        Flow f = new Flow(this, cols, rowH(210), Kit.compact ? 10 : 14);
         for (Dash.Tile t : d.climate) f.addView(tile(t), new Flow.Span(1));
         for (Dash.Room r : d.rooms) {
             if (r.temps.isEmpty() && r.hums.isEmpty()) continue;
@@ -480,7 +515,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
 
     private void buildSecurity() {
         Dash d = dash(); Ha a = ha();
-        Flow f = new Flow(this, wide() ? 4 : 3, 200, 14);
+        Flow f = new Flow(this, cols(wide() ? 4 : 3), rowH(200), Kit.compact ? 10 : 14);
         for (Dash.Tile t : d.security) f.addView(tile(t), new Flow.Span(1));
         List<String> sensors = new ArrayList<>(d.safety); sensors.addAll(d.openings);
         for (Dash.Room r : d.rooms) sensors.addAll(r.motions);
@@ -503,7 +538,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     private void buildApps() {
         List<ResolveInfo> l = Nav.launchable(this);
         if (l.isEmpty()) { content.addView(emptyText("no_apps"), new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)); return; }
-        Flow f = new Flow(this, wide() ? 5 : 3, 190, 14);
+        Flow f = new Flow(this, wide() ? 5 : 3, Kit.compact ? 130 : 190, Kit.compact ? 10 : 14);
         PackageManager pm = getPackageManager();
         for (ResolveInfo r : l) {
             String pkg = r.activityInfo.packageName, cls = r.activityInfo.name;
@@ -531,8 +566,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     private void buildCameras() {
         Dash d = dash();
         if (d.cameras.isEmpty()) { showEmpty("no_cameras"); return; }
-        int cols = d.cameras.size() == 1 ? 1 : wide() ? 3 : 2;
-        Flow f = new Flow(this, cols, d.cameras.size() == 1 ? 560 : cols == 3 ? 230 : 260, 14);
+        int cols = d.cameras.size() == 1 || Kit.compact ? 1 : wide() ? 3 : 2;
+        Flow f = new Flow(this, cols, Kit.compact ? 250 : d.cameras.size() == 1 ? 560 : cols == 3 ? 230 : 260, Kit.compact ? 10 : 14);
         for (Dash.Tile c : d.cameras) f.addView(cameraCard(c), new Flow.Span(1));
         content.addView(scroll(f));
     }
@@ -586,7 +621,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             JSONArray lv = at.optJSONArray("last_visitors");
             if (lv == null || lv.length() == 0) col.addView(line(Lang.s("no_visitors")));
             else {
-                Flow f = new Flow(this, wide() ? 4 : 3, 190, 14);
+                Flow f = new Flow(this, cols(wide() ? 4 : 3), rowH(190), Kit.compact ? 10 : 14);
                 for (int i = 0; i < lv.length() && i < 12; i++) {
                     JSONObject v = lv.optJSONObject(i); if (v == null) continue;
                     String when = ago(v.optString("at"));
@@ -887,7 +922,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
 
     private LinearLayout sheetCard(String title) {
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(u(30), u(24), u(30), u(28));
+        if (Kit.compact) card.setPadding(u(18), u(14), u(18), u(18)); else card.setPadding(u(30), u(24), u(30), u(28));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(skin.sheetBg); bg.setCornerRadius(uf(28)); card.setBackground(bg);
         card.setClickable(true);
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
@@ -928,7 +963,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         FrameLayout scrim = new FrameLayout(this);
         scrim.setBackgroundColor(skin.scrim);
         scrim.setOnClickListener(v -> closeSheet());
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(Math.min(u(640), root.getWidth() - u(60)), -2, atTop ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(Math.min(u(640), root.getWidth() - u(Kit.compact ? 20 : 60)), -2, atTop ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER);
         if (atTop) cp.topMargin = u(24);
         scrim.addView(card, cp);
         overlay.addView(scrim, new FrameLayout.LayoutParams(-1, -1));

@@ -36,7 +36,11 @@ function gathered() {
 function mic() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { log('no microphone access (not a secure page?)'); return Promise.resolve(); }
   return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
-    .then(function (s) { local = s; s.getTracks().forEach(function (t) { pc.addTrack(t, s); }); })
+    .then(function (s) {
+      local = s;
+      // Chrome < 64 (the Sznaner / DSPPA PX30 panels ship WebView 61) has no addTrack: use the older addStream
+      if (pc.addTrack) s.getTracks().forEach(function (t) { pc.addTrack(t, s); }); else pc.addStream(s);
+    })
     .catch(function (e) { log('microphone: ' + e); });
 }
 /** door station / outgoing call: we offer (talk + receive the other side's sound and picture) */

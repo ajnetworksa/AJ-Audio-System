@@ -458,6 +458,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
                     try { t = m.longToken("AJ Panel " + cfg.name() + " " + cfg.hostId()); }
                     catch (Exception e) { Log.e("long-lived token (using session token)", e); t = m.token; }
                     cfg.edit().putString("token", t).apply();
+                    Library.forgetMe();   // playlists belong to the new user (C15)
                     Log.i("logged in as " + user + " (long-lived token saved)");
                     res.append("Music: signed in");
                 } catch (Exception e) { Log.e("login", e); res.append("Music: ").append(e.getMessage() == null ? "failed" : e.getMessage()); }

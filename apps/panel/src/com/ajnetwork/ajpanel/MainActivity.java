@@ -78,13 +78,16 @@ public class MainActivity extends Activity implements PanelService.Listener {
         wDp = m.widthPixels / m.density; hDp = m.heightPixels / m.density;
         // dynamic size: designed for 1024×600 dp; larger screens (in dp) scale everything up so it fills the same share
         Theme.scale = Math.max(1f, Math.min(1.6f, Math.min(Math.max(wDp, hDp) / 1024f, Math.min(wDp, hDp) / 600f)));
+        // 4" panels (480×480 dp): a bit smaller than designed, bottom bar instead of the rail
+        if (Math.min(wDp, hDp) < 600) Theme.scale = 0.8f;
         wDp /= Theme.scale; hDp /= Theme.scale;
         Log.i("screen " + m.widthPixels + "x" + m.heightPixels + " density " + m.density + " -> ui scale " + Theme.scale);
         // same look, language and rail as the smart-home dashboard: one system
         Nav.setup(this);
         Nav.applyLook(cfg);
         builtSkin = Kit.skin; builtAr = Lang.ar;
-        railDp = Kit.u(116) / (m.density * Theme.scale);
+        railDp = Kit.compact ? 0 : Kit.u(116) / (m.density * Theme.scale);
+        if (Kit.compact) hDp -= Kit.u(Nav.BAR_H) / (m.density * Theme.scale);
 
         FrameLayout root = new FrameLayout(this);
         root.setLayoutDirection(Lang.ar ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -96,12 +99,21 @@ public class MainActivity extends Activity implements PanelService.Listener {
         Dash dash = ps == null || ps.hub == null ? new Dash() : ps.hub.dash;
         nav = Nav.build(this, Nav.MUSIC, dash, pg -> { if (pg == Nav.MUSIC) show(NOW); else if (cfg.dashboard()) Nav.open(this, pg); },
                 () -> startActivity(new Intent(this, SettingsActivity.class)));
-        row.addView(nav, new LinearLayout.LayoutParams(Kit.u(116), -1));
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         col.addView(buildTabs(), new LinearLayout.LayoutParams(-1, -2));
         content = new FrameLayout(this);
         col.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
-        row.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+        if (Kit.compact) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.addView(col, new LinearLayout.LayoutParams(-1, 0, 1));
+            View bar = Nav.holder(nav);
+            android.graphics.drawable.GradientDrawable bb = new android.graphics.drawable.GradientDrawable();
+            bb.setColor(Kit.skin.dark ? 0xCC15171B : 0xE6FFFFFF); bar.setBackground(bb);
+            row.addView(bar, new LinearLayout.LayoutParams(-1, Kit.u(Nav.BAR_H)));
+        } else {
+            row.addView(nav, new LinearLayout.LayoutParams(Kit.u(116), -1));
+            row.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+        }
         root.addView(row, new FrameLayout.LayoutParams(-1, -1));
         sheetLayer = new FrameLayout(this);
         sheetLayer.setBackgroundColor(0x99000000);
@@ -649,9 +661,12 @@ public class MainActivity extends Activity implements PanelService.Listener {
     }
 
     // =================================== MUSIC (library) ===================================
-    private static final String[][] TABS = {{Library.RECENT, Lang.tr("Recent")}, {Library.PLAYLISTS, Lang.tr("Playlists")}, {Library.ALBUMS, Lang.tr("Albums")},
-            {Library.ARTISTS, Lang.tr("Artists")}, {Library.RADIO, Lang.tr("Radio")}, {Library.SONGS, Lang.tr("Songs")}};
-    private String tab = Library.PLAYLISTS, query = "";
+    // songs first and only the user's own playlists (+ shared) – not the hundreds a streaming provider imports (C15)
+    private static final String[][] TABS = {{Library.SONGS, Lang.tr("Songs")}, {Library.MINE, Lang.tr("My playlists")}, {Library.ALBUMS, Lang.tr("Albums")},
+            {Library.ARTISTS, Lang.tr("Artists")}, {Library.RADIO, Lang.tr("Radio")}, {Library.RECENT, Lang.tr("Recent")}};
+    private String tab = Library.SONGS, query = "";
+    /** a playlist opened from My playlists (its songs are shown), null = the tab itself */
+    private Library.Item openPl;
     private String playTarget = "";            // "" = where this room plays now
     private LinearLayout tabsRow, musicBody; private TextView musicTarget, musicStatus;
     private android.widget.EditText searchBox;
@@ -710,7 +725,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
         for (String[] t : TABS) {
             boolean sel = query.isEmpty() && t[0].equals(tab);
             TextView c = pill(this, t[1], sel ? 1 : 0); c.setTextSize(Theme.scale * 15); c.setMinHeight(dp(40)); c.setPaddingRelative(dp(18), 0, dp(18), 0);
-            c.setOnClickListener(v -> { tab = t[0]; query = ""; searchBox.setText(""); renderTabs(); loadMusic(); });
+            c.setOnClickListener(v -> { tab = t[0]; query = ""; openPl = null; searchBox.setText(""); renderTabs(); loadMusic(); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40)); p.setMarginEnd(dp(8));
             tabsRow.addView(c, p);
         }
@@ -740,6 +755,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
     private void loadMusic() {
         final int req = ++musicReq;
         final String q = query, t = tab;
+        final Library.Item pl = openPl;
         musicBody.removeAllViews();
         musicStatus.setText(q.isEmpty() ? Lang.tr("Loading…") : Lang.tr("Searching for “") + q + "”…");
         PanelService s = svc();
@@ -748,7 +764,8 @@ public class MainActivity extends Activity implements PanelService.Listener {
             List<List<Library.Item>> sections = new ArrayList<>();
             String err = null;
             try {
-                if (q.isEmpty()) sections.add(Library.load(s.api(), t));
+                if (pl != null && q.isEmpty()) sections.add(Library.playlistTracks(s.api(), pl));
+                else if (q.isEmpty()) sections.add(Library.load(s.api(), t));
                 else sections = Library.search(s.api(), q);
             } catch (Exception e) { err = e.getMessage(); Log.e("library " + t + " " + q, e); }
             final List<List<Library.Item>> res = sections; final String er = err;
@@ -760,6 +777,8 @@ public class MainActivity extends Activity implements PanelService.Listener {
         musicBody.removeAllViews();
         int total = 0; for (List<Library.Item> l : sections) total += l.size();
         if (err != null) { musicStatus.setText(Lang.tr("Couldn't load the library (") + err + ")"); return; }
+        if (openPl != null && q.isEmpty()) { showPlaylist(openPl, sections.get(0)); return; }
+        if (Library.MINE.equals(t) && q.isEmpty()) { showMyPlaylists(sections.get(0)); return; }
         if (total == 0) {
             musicStatus.setText(!q.isEmpty() ? Lang.tr("Nothing found for “") + q + "”"
                     : Library.RECENT.equals(t) ? Lang.tr("Nothing played yet") : Lang.tr("Nothing here yet – add music in Music Assistant"));
@@ -778,7 +797,102 @@ public class MainActivity extends Activity implements PanelService.Listener {
         else addTiles(sections.get(0));
     }
 
-    private void addTiles(List<Library.Item> items) {
+    // =================================== my playlists (C15) ===================================
+    /** My playlists tab: "New playlist" first, then mine + shared (owner tag hidden) */
+    private void showMyPlaylists(List<Library.Item> pls) {
+        musicStatus.setText(pls.isEmpty() ? Lang.tr("No playlists yet – make one, then add songs with +") : Lang.tr("Your playlists"));
+        TextView nw = pill(this, Lang.tr("New playlist"), 2); nw.setOnClickListener(v -> newPlaylistDialog(null));
+        musicBody.addView(nw, top(-2, dp(44), 6));
+        List<Library.Item> shown = new ArrayList<>();
+        for (Library.Item it : pls) { Library.Item c = new Library.Item(); c.type = it.type; c.uri = it.uri; c.image = it.image; c.id = it.id; c.provider = it.provider;
+            c.name = it.title(); c.sub = it.name.toLowerCase(java.util.Locale.ROOT).endsWith("(@all)") ? Lang.tr("Shared") : Lang.tr("Mine"); shown.add(c); }
+        if (!shown.isEmpty()) addTilesWith(shown, it -> { openPl = it; query = ""; loadMusic(); });
+    }
+    /** songs of one of my playlists: Back · Play all · rows */
+    private void showPlaylist(Library.Item pl, List<Library.Item> tracks) {
+        musicStatus.setText(pl.name + " · " + tracks.size() + " " + Lang.tr("songs"));
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = pill(this, Lang.tr("Back"), 0); back.setOnClickListener(v -> { openPl = null; loadMusic(); });
+        bar.addView(back, side(-2, 44, 0));
+        if (!tracks.isEmpty()) { TextView all = pill(this, Lang.tr("Play all"), 2); all.setOnClickListener(v -> play(pl)); bar.addView(all, side(-2, 44, 10)); }
+        musicBody.addView(bar, top(-1, -2, 6));
+        if (tracks.isEmpty()) { musicBody.addView(Theme.text(this, Lang.tr("Empty – add songs with + in Songs or search"), 15, SUB, REGULAR), top(-2, -2, 14)); return; }
+        addTrackRows(tracks);
+    }
+
+    /** + on a song: pick one of my playlists or make a new one */
+    private void openAddToPlaylist(Library.Item song) {
+        PanelService s = svc(); if (s == null) return;
+        sheetLayer.removeAllViews();
+        LinearLayout d = new LinearLayout(this); d.setOrientation(LinearLayout.VERTICAL); d.setClickable(true);
+        d.setBackground(box(this, SURFACE, 22)); d.setPaddingRelative(dp(24), dp(22), dp(24), dp(18));
+        d.addView(Theme.text(this, Lang.tr("Add to playlist"), 22, TEXT, MEDIUM));
+        TextView sub = Theme.text(this, song.name, 14, SUB, REGULAR); d.addView(sub, top(-1, -2, 4));
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        TextView wait = Theme.text(this, Lang.tr("Loading…"), 15, SUB, REGULAR); list.addView(wait, top(-2, -2, 12));
+        ScrollView sv = new ScrollView(this); sv.addView(list);
+        d.addView(sv, top(-1, -2, 8, 1));
+        TextView nw = pill(this, Lang.tr("New playlist"), 2); nw.setOnClickListener(v -> { closeSheet(); newPlaylistDialog(song); });
+        d.addView(nw, top(-2, dp(46), 12));
+        sheetLayer.addView(d, new FrameLayout.LayoutParams(dp(Math.min(560, wDp - 40)), dp(Math.min(520, hDp - 40)), Gravity.CENTER));
+        sheetLayer.setVisibility(View.VISIBLE);
+        worker.execute(() -> {
+            List<Library.Item> pls; String err = null;
+            try { pls = Library.myPlaylists(s.api()); } catch (Exception e) { pls = new ArrayList<>(); err = e.getMessage(); }
+            final List<Library.Item> res = pls; final String er = err;
+            runOnUiThread(() -> {
+                list.removeAllViews();
+                if (er != null) { list.addView(Theme.text(this, Lang.tr("Couldn't load the library (") + er + ")", 15, SUB, REGULAR)); return; }
+                if (res.isEmpty()) list.addView(Theme.text(this, Lang.tr("No playlists yet – make one, then add songs with +"), 15, SUB, REGULAR), top(-2, -2, 12));
+                for (Library.Item pl : res) {
+                    TextView r = Theme.text(this, pl.title(), 17, TEXT, MEDIUM); r.setPaddingRelative(dp(12), dp(14), dp(12), dp(14));
+                    clickable(r, box(this, 0x00000000, 12), 12);
+                    r.setOnClickListener(v -> { closeSheet(); addSong(pl.id, pl.title(), song); });
+                    list.addView(r, top(-1, -2, 2));
+                }
+            });
+        });
+    }
+    private void addSong(String playlistId, String plName, Library.Item song) {
+        PanelService s = svc(); if (s == null) return;
+        worker.execute(() -> {
+            String err = null;
+            try { Library.addToPlaylist(s.api(), playlistId, song.uri); } catch (Exception e) { err = e.getMessage(); }
+            final String er = err;
+            runOnUiThread(() -> android.widget.Toast.makeText(this, er == null ? Lang.tr("Added to ") + plName : Lang.tr("Couldn't add: ") + er, android.widget.Toast.LENGTH_SHORT).show());
+        });
+    }
+    /** name a new playlist (mine, or shared with everyone); adds {@code song} to it when given */
+    private void newPlaylistDialog(Library.Item song) {
+        PanelService s = svc(); if (s == null) return;
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true); e.setHint(Lang.tr("Playlist name"));
+        android.widget.CheckBox shared = new android.widget.CheckBox(this); shared.setText(Lang.tr("Shared with everyone"));
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(e); box.addView(shared);
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(Lang.tr("New playlist")).setView(box)
+                .setPositiveButton(Lang.tr("Create"), (di, w) -> {
+                    String name = e.getText().toString().trim(); if (name.isEmpty()) return;
+                    boolean sh = shared.isChecked();
+                    worker.execute(() -> {
+                        String err = null;
+                        try { String id = Library.createPlaylist(s.api(), name, sh); if (song != null) Library.addToPlaylist(s.api(), id, song.uri); }
+                        catch (Exception ex) { err = ex.getMessage(); }
+                        final String er = err;
+                        runOnUiThread(() -> {
+                            android.widget.Toast.makeText(this, er == null ? (song == null ? Lang.tr("Playlist created") : Lang.tr("Added to ") + name) : Lang.tr("Couldn't create: ") + er, android.widget.Toast.LENGTH_LONG).show();
+                            if (er == null && page == MUSIC && Library.MINE.equals(tab)) loadMusic();
+                        });
+                    });
+                })
+                .setNegativeButton(Lang.tr("Cancel"), null).create();
+        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dlg.show();
+    }
+
+    private void addTiles(List<Library.Item> items) { addTilesWith(items, this::play); }
+    private void addTilesWith(List<Library.Item> items, java.util.function.Consumer<Library.Item> onTap) {
         float avail = wDp - railDp - 80;
         int cols = Math.max(3, (int) ((avail + 16) / (168 + 16)));
         int tile = (int) ((avail - 16 * (cols - 1)) / cols);
@@ -800,7 +914,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
                 if (round) sb.setGravity(Gravity.CENTER_HORIZONTAL);
                 c.addView(sb, new LinearLayout.LayoutParams(-1, -2));
             }
-            c.setOnClickListener(v -> play(it));
+            c.setOnClickListener(v -> onTap.accept(it));
             line.addView(c, side(tile, -2, i % cols == 0 ? 0 : 16));
             i++;
         }
@@ -808,8 +922,9 @@ public class MainActivity extends Activity implements PanelService.Listener {
 
     private void addTrackRows(List<Library.Item> items) {
         LinearLayout line = null; int i = 0;
+        int per = (wDp - railDp) >= 800 ? 2 : 1;        // 4" panels: one song per line
         for (Library.Item it : items) {
-            if (i % 2 == 0) { line = new LinearLayout(this); musicBody.addView(line, top(-1, -2, i == 0 ? 8 : 4)); }
+            if (i % per == 0) { line = new LinearLayout(this); musicBody.addView(line, top(-1, -2, i == 0 ? 8 : 4)); }
             LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPaddingRelative(dp(8), dp(8), dp(8), dp(8));
             clickable(r, box(this, 0x00000000, 12), 12);
             Cover cv = new Cover(this, 6, 22);
@@ -819,12 +934,16 @@ public class MainActivity extends Activity implements PanelService.Listener {
             tx.addView(Theme.text(this, it.name, 16, TEXT, MEDIUM));
             TextView sb = Theme.text(this, it.sub, 14, SUB, REGULAR); sb.setPaddingRelative(0, dp(4), 0, 0); tx.addView(sb);
             r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            // + = add this song to one of my playlists
+            Icon add = new Icon(this, PLUS, SUB); add.setPadding(dp(6), dp(6), dp(6), dp(6));
+            add.setOnClickListener(v -> openAddToPlaylist(it)); add.setContentDescription(Lang.tr("Add to playlist"));
+            r.addView(add, new LinearLayout.LayoutParams(dp(36), dp(36)));
             r.addView(new Icon(this, PLAY, SUB), new LinearLayout.LayoutParams(dp(22), dp(22)));
             r.setOnClickListener(v -> play(it));
-            line.addView(r, side(0, -2, i % 2 == 0 ? 0 : 16, 1));
+            line.addView(r, side(0, -2, i % per == 0 ? 0 : 16, 1));
             i++;
         }
-        if (line != null && i % 2 == 1) line.addView(new View(this), side(0, 1, 16, 1));
+        if (line != null && per == 2 && i % 2 == 1) line.addView(new View(this), side(0, 1, 16, 1));
     }
 
     private void play(Library.Item it) {

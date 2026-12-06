@@ -273,6 +273,24 @@ public final class Lang {
         r("AJ Panel vX is available", "يتوفر AJ Panel vX");
         r("This panel runs Android ", "هذه الشاشة تعمل بنظام أندرويد ");
         r("What works on this panel, in sync in every room:\n", "ما يعمل على هذه الشاشة بتزامن في كل غرفة:\n");
+        r("My playlists", "قوائمي");
+        r("Add to playlist", "إضافة إلى قائمة");
+        r("New playlist", "قائمة جديدة");
+        r("Playlist name", "اسم القائمة");
+        r("Shared with everyone", "مشتركة مع الجميع");
+        r("Create", "إنشاء");
+        r("Playlist created", "تم إنشاء القائمة");
+        r("Added to ", "أضيفت إلى ");
+        r("Couldn't add: ", "تعذرت الإضافة: ");
+        r("Couldn't create: ", "تعذر الإنشاء: ");
+        r("No playlists yet – make one, then add songs with +", "لا توجد قوائم بعد – أنشئ قائمة ثم أضف الأغاني بزر +");
+        r("Your playlists", "قوائمك");
+        r("Shared", "مشتركة");
+        r("Mine", "خاصة بي");
+        r("songs", "أغنية");
+        r("Back", "رجوع");
+        r("Play all", "تشغيل الكل");
+        r("Empty – add songs with + in Songs or search", "فارغة – أضف الأغاني بزر + من الأغاني أو البحث");
     }
     /** English text of the music screen → Arabic when Arabic is on (unknown text stays English) */
     public static String tr(String en) { if (!ar) return en; String a = TR.get(en); return a == null ? en : a; }

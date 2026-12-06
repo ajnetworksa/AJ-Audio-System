@@ -34,7 +34,9 @@ public final class Nav {
     public static void setup(Activity a) {
         android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
         int w = Math.max(m.widthPixels, 1), h = Math.max(m.heightPixels, 1);
-        Kit.k = Math.min(h / 800f, w / (w >= h * 1.4f ? 1280f : 900f));
+        // 4" panels (480×480 @160 dpi = 480 dp): own compact layout at full size instead of the big layout shrunk to half
+        Kit.compact = Math.min(w, h) / m.density < 600;
+        Kit.k = Kit.compact ? Math.min(w, h) / 480f : Math.min(h / 800f, w / (w >= h * 1.4f ? 1280f : 900f));
     }
     /** look + language for the whole app (dashboard, music, settings) */
     public static Skin skin(Cfg cfg, Ha ha) {
@@ -51,7 +53,32 @@ public final class Nav {
         Ui.apply(Kit.skin);
     }
 
+    private static final int[][] ITEMS = {{HOME, Glyph.HOME}, {ROOMS, Glyph.ROOMS}, {SCENES, Glyph.SCENES}, {CLIMATE, Glyph.CLIMATE}, {MUSIC, Glyph.MUSIC},
+            {CAMERAS, Glyph.CAMERA}, {DOOR, Glyph.INTERCOM}, {SECURITY, Glyph.SECURITY}, {APPS, Glyph.APPS}};
+    private static final String[] KEYS = {"home", "rooms", "scenes", "climate", "music", "cameras", "door", "security", "apps"};
+    /** indexes into ITEMS of the pages this panel shows */
+    private static List<Integer> pages(Activity a, Dash d) {
+        List<Integer> show = new ArrayList<>();
+        for (int i = 0; i < ITEMS.length; i++) {
+            int pg = ITEMS[i][0];
+            if (pg == CLIMATE && d.climate.isEmpty() && !hasTemps(d)) continue;
+            if (pg == SECURITY && d.security.isEmpty() && d.openings.isEmpty() && d.safety.isEmpty()) continue;
+            if (pg == APPS && launchable(a).isEmpty()) continue;
+            if (pg == CAMERAS && d.cameras.isEmpty()) continue;
+            if (pg == DOOR && !hasDoor(d)) continue;
+            show.add(i);
+        }
+        return show;
+    }
+    @SuppressWarnings("unchecked")
+    private static void remember(LinearLayout n, int pg, Item it) {
+        if (n.getTag() == null) n.setTag(new HashMap<Integer, Item>());
+        ((Map<Integer, Item>) n.getTag()).put(pg, it);
+    }
+
+    /** the rail (big panels) or, on compact panels, the bottom bar – callers add {@link #holder} of the result */
     public static LinearLayout build(Activity a, int selected, Dash d, Go go, Runnable settings) {
+        if (Kit.compact) return buildBar(a, selected, d, go, settings);
         LinearLayout n = new LinearLayout(a); n.setOrientation(LinearLayout.VERTICAL); n.setGravity(Gravity.CENTER_HORIZONTAL);
         n.setPadding(0, u(26), 0, u(20));
         View logo = new LogoMark(a);
@@ -60,31 +87,17 @@ public final class Nav {
         logo.setOnClickListener(v -> go.page(HOME));
         float hU = a.getResources().getDisplayMetrics().heightPixels / Kit.k;
         boolean small = hU < 760;
-        int[][] items = {{HOME, Glyph.HOME}, {ROOMS, Glyph.ROOMS}, {SCENES, Glyph.SCENES}, {CLIMATE, Glyph.CLIMATE}, {MUSIC, Glyph.MUSIC},
-                {CAMERAS, Glyph.CAMERA}, {DOOR, Glyph.INTERCOM}, {SECURITY, Glyph.SECURITY}, {APPS, Glyph.APPS}};
-        String[] keys = {"home", "rooms", "scenes", "climate", "music", "cameras", "door", "security", "apps"};
-        List<Integer> show = new ArrayList<>();
-        for (int i = 0; i < items.length; i++) {
-            int pg = items[i][0];
-            if (pg == CLIMATE && d.climate.isEmpty() && !hasTemps(d)) continue;
-            if (pg == SECURITY && d.security.isEmpty() && d.openings.isEmpty() && d.safety.isEmpty()) continue;
-            if (pg == APPS && launchable(a).isEmpty()) continue;
-            if (pg == CAMERAS && d.cameras.isEmpty()) continue;
-            if (pg == DOOR && !hasDoor(d)) continue;
-            show.add(i);
-        }
+        List<Integer> show = pages(a, d);
         // up to 9 pages: items shrink so logo, pages and Settings always fit the rail
         int itemH = Math.max(54, Math.min(small ? 70 : 76, (int) ((hU - 46 - 68 - 76) / Math.max(1, show.size())) - 6));
         for (int i : show) {
-            int pg = items[i][0];
-            Item it = new Item(a, items[i][1], Lang.s(keys[i]));
+            int pg = ITEMS[i][0];
+            Item it = new Item(a, ITEMS[i][1], Lang.s(KEYS[i]));
             it.sel(pg == selected);
             it.setOnClickListener(v -> go.page(pg));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(u(88), u(itemH)); p.bottomMargin = u(6);
             n.addView(it, p);
-            n.setTag(n.getTag() == null ? new HashMap<Integer, Item>() : n.getTag());
-            @SuppressWarnings("unchecked") Map<Integer, Item> map = (Map<Integer, Item>) n.getTag();
-            map.put(pg, it);
+            remember(n, pg, it);
         }
         n.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
         Item set = new Item(a, Glyph.GEAR, Lang.s("settings"));
@@ -92,6 +105,39 @@ public final class Nav {
         n.addView(set, new LinearLayout.LayoutParams(u(88), u(70)));
         return n;
     }
+
+    /** compact panels: one row of pages along the bottom (scrolls sideways when there are many), Settings last */
+    static LinearLayout buildBar(Activity a, int selected, Dash d, Go go, Runnable settings) {
+        LinearLayout n = new LinearLayout(a); n.setOrientation(LinearLayout.HORIZONTAL); n.setGravity(Gravity.CENTER_VERTICAL);
+        n.setPadding(u(6), 0, u(6), 0);
+        List<Integer> show = pages(a, d);
+        int count = show.size() + 1;
+        float wU = a.getResources().getDisplayMetrics().widthPixels / Kit.k;
+        int itemW = (int) Math.max(62, Math.min(86, (wU - 12) / Math.min(count, 6f)));
+        for (int i : show) {
+            int pg = ITEMS[i][0];
+            Item it = new Item(a, ITEMS[i][1], Lang.s(KEYS[i])).small();
+            it.sel(pg == selected);
+            it.setOnClickListener(v -> go.page(pg));
+            n.addView(it, new LinearLayout.LayoutParams(u(itemW), u(BAR_H - 6)));
+            remember(n, pg, it);
+        }
+        Item set = new Item(a, Glyph.GEAR, Lang.s("settings")).small();
+        set.setOnClickListener(v -> settings.run());
+        n.addView(set, new LinearLayout.LayoutParams(u(itemW), u(BAR_H - 6)));
+        return n;
+    }
+    /** height of the compact bottom bar (design units) */
+    public static final int BAR_H = 64;
+    /** the view to add to the layout for a nav made by {@link #build}: the rail itself, or the bar inside a sideways scroller */
+    public static View holder(LinearLayout nav) {
+        if (!Kit.compact) return nav;
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(nav.getContext());
+        hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER); hs.setFillViewport(true);
+        hs.addView(nav, new android.widget.FrameLayout.LayoutParams(-2, -1));
+        return hs;
+    }
+
     /** highlight one page in a rail made by {@link #build} */
     @SuppressWarnings("unchecked")
     public static void select(LinearLayout nav, int page) {
@@ -134,6 +180,8 @@ public final class Nav {
         private final int glyph; private final String label; private boolean sel;
         private final TextPaint t = paint(13, 0, MED); private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         Item(Context c, int g, String l) { super(c); glyph = g; label = l; setContentDescription(l); setClickable(true); Kit.pressable(this); }
+        private boolean small;
+        Item small() { small = true; t.setTextSize(uf(11)); return this; }
         void sel(boolean s) { if (s != sel) { sel = s; invalidate(); } }
         @Override protected void onDraw(Canvas c) {
             float W = getWidth(), H = getHeight();
@@ -142,11 +190,11 @@ public final class Nav {
                 c.drawRoundRect(0, 0, W, H, uf(20), uf(20), p); p.setShader(null);
             }
             int col = sel ? skin.accent : skin.sub;
-            float g = Math.min(uf(28), H * 0.37f);
+            float g = Math.min(uf(small ? 24 : 28), H * 0.37f);
             Glyph.draw(c, glyph, (W - g) / 2, H * 0.5f - g + uf(2), g, col);
             t.setColor(col); t.setTypeface(sel ? BOLD : MED);
             CharSequence s = android.text.TextUtils.ellipsize(label, t, W - uf(6), android.text.TextUtils.TruncateAt.END);
-            c.drawText(s, 0, s.length(), (W - t.measureText(s, 0, s.length())) / 2, Math.min(H * 0.5f + uf(22), H - uf(6)), t);
+            c.drawText(s, 0, s.length(), (W - t.measureText(s, 0, s.length())) / 2, Math.min(H * 0.5f + uf(small ? 18 : 22), H - uf(6)), t);
         }
     }
 

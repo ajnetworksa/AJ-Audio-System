@@ -27,6 +27,8 @@ public final class Kit {
     /** px per design unit */
     public static float k = 1f;
     public static boolean rtl;
+    /** small square wall panels (4", 480×480): bottom bar instead of the rail, one/two columns (set by Nav.setup) */
+    public static boolean compact;
     public static Skin skin = Skin.GRAPHITE;
     public static int u(float v) { return Math.round(v * k); }
     public static float uf(float v) { return v * k; }

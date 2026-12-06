@@ -57,7 +57,7 @@ public class CallActivity extends Activity {
     private FrameLayout pic;
     private String shownPic = "";
     private Ringer ringer;
-    private LinearLayout buttons;
+    private android.view.ViewGroup buttons;
 
     /** doorbell rang: show the popup (or refresh it) */
     static void ring(Context c) {
@@ -150,26 +150,32 @@ public class CallActivity extends Activity {
         root.setBackgroundColor(0xFF07080A);
         root.setLayoutDirection(Lang.ar ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(u(32), u(24), u(32), u(26));
+        if (Kit.compact) col.setPadding(u(14), u(10), u(14), u(12)); else col.setPadding(u(32), u(24), u(32), u(26));
         // top: bell · station · time · close
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(new Glyph.V(this, Glyph.BELL, 0xFFFF9F43), new LinearLayout.LayoutParams(u(34), u(34)));
         LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL); titles.setPaddingRelative(u(16), 0, 0, 0);
-        TextView title = tv(this, "", 28, 0xFFF1F2F4, MED); title.setTag("title");
-        status = tv(this, "", 16, 0xFF9CA0A8, REG);
+        TextView title = tv(this, "", Kit.compact ? 20 : 28, 0xFFF1F2F4, MED); title.setTag("title");
+        status = tv(this, "", Kit.compact ? 14 : 16, 0xFF9CA0A8, REG);
         titles.addView(title); titles.addView(status);
         top.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         FrameLayout x = round(Glyph.CLOSE, 0xFF23262C, 0xFFF1F2F4); x.setOnClickListener(v -> close());
-        top.addView(x, new LinearLayout.LayoutParams(u(56), u(56)));
-        col.addView(top, new LinearLayout.LayoutParams(-1, u(64)));
+        top.addView(x, new LinearLayout.LayoutParams(u(Kit.compact ? 46 : 56), u(Kit.compact ? 46 : 56)));
+        col.addView(top, new LinearLayout.LayoutParams(-1, u(Kit.compact ? 52 : 64)));
         // picture
         pic = new FrameLayout(this);
         GradientDrawable pg = new GradientDrawable(); pg.setColor(0xFF000000); pg.setCornerRadius(uf(24)); pic.setBackground(pg);
         pic.setClipToOutline(true);
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, 0, 1); pp.topMargin = u(18); pp.bottomMargin = u(20);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, 0, 1); pp.topMargin = u(Kit.compact ? 10 : 18); pp.bottomMargin = u(Kit.compact ? 10 : 20);
         col.addView(pic, pp);
-        buttons = new LinearLayout(this); buttons.setGravity(Gravity.CENTER);
-        col.addView(buttons, new LinearLayout.LayoutParams(-1, u(76)));
+        if (Kit.compact) {
+            // 480×480: buttons two per row under the picture
+            buttons = new Kit.Flow(this, 2, 58, 10);
+            col.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            LinearLayout bl = new LinearLayout(this); bl.setGravity(Gravity.CENTER); buttons = bl;
+            col.addView(buttons, new LinearLayout.LayoutParams(-1, u(76)));
+        }
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         refresh();
@@ -186,15 +192,16 @@ public class CallActivity extends Activity {
     View pill(int glyph, String text, int bg, int fg, View.OnClickListener on) {
         LinearLayout b = new LinearLayout(this); b.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable(); g.setColor(bg); g.setCornerRadius(uf(38)); b.setBackground(g);
-        b.setPadding(u(26), 0, u(30), 0);
-        if (glyph != 0) b.addView(new Glyph.V(this, glyph, fg), new LinearLayout.LayoutParams(u(26), u(26)));
-        TextView t = tv(this, text, 20, fg, MED); t.setPaddingRelative(glyph != 0 ? u(12) : 0, 0, 0, 0);
+        b.setPadding(u(Kit.compact ? 12 : 26), 0, u(Kit.compact ? 14 : 30), 0);
+        if (glyph != 0) b.addView(new Glyph.V(this, glyph, fg), new LinearLayout.LayoutParams(u(Kit.compact ? 22 : 26), u(Kit.compact ? 22 : 26)));
+        TextView t = tv(this, text, Kit.compact ? 16 : 20, fg, MED); t.setPaddingRelative(glyph != 0 ? u(Kit.compact ? 8 : 12) : 0, 0, 0, 0);
         b.addView(t);
         b.setClickable(true); Kit.pressable(b);
         b.setOnClickListener(on);
         return b;
     }
     void addButton(View v) {
+        if (Kit.compact) { buttons.addView(v, new Kit.Flow.Span(1)); return; }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, u(76)); p.setMarginStart(buttons.getChildCount() > 0 ? u(16) : 0);
         buttons.addView(v, p);
     }

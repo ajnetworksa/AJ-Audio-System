@@ -7,20 +7,74 @@ import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The Music Assistant library as the panel shows it (Music page): favourites, playlists, albums, artists, radio, search. */
+/**
+ * The Music Assistant library as the panel shows it (Music page): songs first, the user's OWN playlists (not the hundreds
+ * a streaming provider imports), albums, artists, radio, recent, search.
+ *
+ * <p>Personal playlists (INTEGRATION.md C15): Music Assistant has no per-user playlists, so the owner is written into the
+ * name – {@code "Chill (@ahmed)"} belongs to the MA user "ahmed", {@code "Party (@all)"} is shared with everyone.
+ * Panels and the client app show only the signed-in user's playlists + shared ones, with the tag hidden.</p>
+ */
 public final class Library {
     private Library() { }
 
     public static class Item {
-        public String type = "", name = "", sub = "", uri = "", image = "";
+        public String type = "", name = "", sub = "", uri = "", image = "", id = "", provider = "";
+        /** playlist name without the owner tag */
+        public String title() { return plain(name); }
     }
 
     public static final String RECENT = "recent", PLAYLISTS = "playlists", ALBUMS = "albums", ARTISTS = "artists",
-            RADIO = "radios", SONGS = "tracks";
+            RADIO = "radios", SONGS = "tracks", MINE = "mine";
+
+    // ------------------------------------------------------------------ personal playlists (C15)
+    private static volatile String meCache = "";
+    /** the Music Assistant user this panel / app is signed in as (auth/me), "" when unknown */
+    public static String me(Ma ma) {
+        if (!meCache.isEmpty()) return meCache;
+        try {
+            Object r = ma.cmd("auth/me", new JSONObject());
+            if (r instanceof JSONObject) meCache = ((JSONObject) r).optString("username", ((JSONObject) r).optString("display_name", ""));
+        } catch (Exception ignored) { }
+        return meCache;
+    }
+    public static void forgetMe() { meCache = ""; }
+    static String tag(String user) { return " (@" + user.trim().toLowerCase(java.util.Locale.ROOT) + ")"; }
+    /** "Chill (@ahmed)" → "Chill" */
+    public static String plain(String name) { return name == null ? "" : name.replaceAll("\\s*\\(@[^)]*\\)\\s*$", ""); }
+    /** mine or shared */
+    public static boolean visible(String name, String user) {
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        return n.endsWith(" (@all)") || (!user.isEmpty() && n.endsWith(tag(user)));
+    }
+    /** my + shared playlists */
+    public static List<Item> myPlaylists(Ma ma) throws Exception {
+        String user = me(ma);
+        Object r = ma.cmd("music/playlists/library_items", new JSONObject().put("limit", 500).put("order_by", "sort_name").put("search", "(@"));
+        List<Item> all = parse(r instanceof JSONArray ? (JSONArray) r : r instanceof JSONObject ? ((JSONObject) r).optJSONArray("items") : null), out = new ArrayList<>();
+        for (Item it : all) if (visible(it.name, user)) out.add(it);
+        return out;
+    }
+    public static List<Item> playlistTracks(Ma ma, Item pl) throws Exception {
+        Object r = ma.cmd("music/playlists/playlist_tracks", new JSONObject().put("item_id", pl.id).put("provider_instance_id_or_domain", pl.provider.isEmpty() ? "library" : pl.provider));
+        return parse(r instanceof JSONArray ? (JSONArray) r : r instanceof JSONObject ? ((JSONObject) r).optJSONArray("items") : null);
+    }
+    /** creates "name (@me)" (or "(@all)" when shared) and returns its library id */
+    public static String createPlaylist(Ma ma, String name, boolean shared) throws Exception {
+        String user = me(ma);
+        if (!shared && user.isEmpty()) throw new Exception("not signed in to Music Assistant");
+        Object r = ma.cmd("music/playlists/create_playlist", new JSONObject().put("name", name.trim() + (shared ? " (@all)" : tag(user))));
+        if (r instanceof JSONObject) return ((JSONObject) r).optString("item_id");
+        throw new Exception("Music Assistant did not create the playlist");
+    }
+    public static void addToPlaylist(Ma ma, String playlistId, String uri) throws Exception {
+        ma.cmd("music/playlists/add_playlist_tracks", new JSONObject().put("db_playlist_id", playlistId).put("uris", new JSONArray().put(uri)));
+    }
 
     /** blocking – call from a background thread */
     public static List<Item> load(Ma ma, String tab) throws Exception {
         Object r;
+        if (MINE.equals(tab)) return myPlaylists(ma);
         if (RECENT.equals(tab)) {
             r = ma.cmd("music/recently_played_items", new JSONObject().put("limit", 40));
         } else {
@@ -42,6 +96,9 @@ public final class Library {
         if (!(r instanceof JSONObject)) return out;
         JSONObject o = (JSONObject) r;
         for (String k : new String[]{"tracks", "artists", "albums", "playlists", "radio"}) out.add(parse(o.optJSONArray(k)));
+        String user = me(ma);
+        List<Item> pl = new ArrayList<>(); for (Item it : out.get(3)) if (visible(it.name, user)) pl.add(it);
+        out.set(3, pl);
         return out;
     }
 
@@ -55,6 +112,8 @@ public final class Library {
             it.type = o.optString("media_type", "");
             it.name = o.optString("name", "");
             it.uri = o.optString("uri");
+            it.id = o.optString("item_id", "");
+            it.provider = o.optString("provider", "");
             it.image = imageUrl(o);
             JSONArray ar = o.optJSONArray("artists");
             StringBuilder sb = new StringBuilder();

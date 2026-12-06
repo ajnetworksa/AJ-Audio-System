@@ -126,3 +126,16 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - **Door page:** DOORS (Open buttons + result line), LAST VISITORS (snapshot cards "station · 5 min ago"); 0.11: PANELS (other panels, Call).
 - **Bell chip** (header, right): count of unread (accent) – sheet: alarms first, then HA notifications and doorbell rings, newest first, "Mark all read".
 
+## K. Compact layout – 4" panels (AJ Panel 0.12, 2026-12-06)
+- Screens under 600 dp (Sznaner 4": 480×480 @160 dpi): header (title, bell, menu) · page · **bottom bar** (icons + short labels, Settings last, scrolls sideways with many pages). No owner line / status text in the header.
+- Home: clock + weather card (wide form), now playing, then tiles 2 per row (140 high), energy full width.
+- Rooms / room / scenes / climate / security: 2 columns, tiles 150 high; cameras 1 per row; apps 3 per row; sheets nearly full width.
+- Ring popup: smaller title, Open / Answer / Close two per row under the picture.
+- Music screen: 0.8 scale, bottom bar, one song per line.
+
+## L. Music library (AJ Panel 0.12)
+- Tabs **Songs** (favourites, else newest) · **My playlists** · Albums · Artists · Radio · Recent.
+- **+** on every song: "Add to playlist" sheet (my + shared playlists) and **New playlist** (name, "Shared with everyone").
+- My playlists: "New playlist" button, tiles (Mine / Shared); tap = its songs with Back and **Play all**.
+- Only the signed-in user's playlists (`… (@user)`) and shared ones (`… (@all)`) are shown (INTEGRATION C15).
+

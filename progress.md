@@ -58,6 +58,12 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-06
+- **AJ Panel 0.12.0 – 4" panels + my playlists.** Inventory of the new 4" panel (Sznaner, `A47B44P00326`, .134): Rockchip PX30/RK3326, 1 GB, **480×480 @160 dpi**, Android 8.1, vendor home `com.sznaner.bgmz9`, WebView 61. The 1280×800 dashboard shrank to half size there (photo). New **compact layout** (screens < 600 dp): full-size units, bottom bar instead of the side rail (scrolls when there are many pages), Home in one column (clock + weather, now playing, tiles 2 per row), every page max. 2 columns, shorter tiles, cameras one per row, ring popup buttons two per row, music screen at 0.8 scale with the bottom bar and songs one per line.
+  - **Music: songs first, only MY playlists.** Tabs Songs · My playlists · Albums · Artists · Radio · Recent; the hundreds of provider playlists are hidden. **+** on a song = add to one of my playlists or a new one (mine or shared). Owner in the name: `Chill (@ahmed)` / `Party (@all)` (INTEGRATION C15), user from MA `auth/me` → every person signs in with their own MA user.
+  - Talk page works on WebView 61 too (no addTrack → addStream; tested in Chromium with addTrack removed).
+  - INTEGRATION: C15 playlists, O15 music permissions in Room Access (one place for smart + audio rights), O16 client app.
+
 ### 2026-12-01
 - **AJ Panel 0.11.0 – talk to the door station + room-to-room calls (C13, O13 part 2).** Ring popup gets **Answer** (Intercom 1.10+ panel route: `/door/call answer` → WebRTC with the station via `/door/webrtc`, go2rtc in HA does the talk-back), Mute, Hang up; the station's video fills the screen while talking. **Door page → PANELS**: other AJ panels (intercom displays) with **Call**; incoming calls ring full screen with Answer / Reject (busy → caller told). The panel registers itself as a display (name + room) while the add-on's `/events` stream is open. Talk runs in Android's own WebView WebRTC (`assets/rtc.html`, loaded as `https://ajpanel.invalid/` for microphone access, no network loads) – no native library, APK size unchanged. Music on the panel is muted only here during a call and comes back after. Talk page tested in headless Chromium (two pages connect, mute, door offer receives video). **Not yet tested on real panels** – especially the DSPPA's Android 8.1 WebView.
 - **AJ Panel 0.10.0 – cameras, door station, bell, per-panel features (INTEGRATION.md C2, C12–C14, O13 part 1).** Uses what the AJ Netweb add-ons now publish:
