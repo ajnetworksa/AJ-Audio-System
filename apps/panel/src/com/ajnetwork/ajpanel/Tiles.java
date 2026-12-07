@@ -290,11 +290,12 @@ public final class Tiles {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint day = paint(13, 0, BOLD), time = paint(64, 0, LIGHT), date = paint(15, 0, REG), wt = paint(30, 0, LIGHT),
                 ws = paint(13, 0, REG), fc = paint(13, 0, REG);
-        private final RectF r = new RectF();
+        private final RectF r = new RectF(), wbox = new RectF();
         private Runnable onWeather;
         public ClockCard(Context c, Host h) { super(c); host = h; }
         public ClockCard onWeather(Runnable r) { onWeather = r; return this; }
-        @Override void onTap(String a, double v, float x, float y) { if (onWeather != null && y > getHeight() * 0.6f) onWeather.run(); }
+        /** a tap on the weather box (below the dial, or beside it on compact panels) opens the weather sheet */
+        @Override void onTap(String a, double v, float x, float y) { if (onWeather != null && wbox.contains(x, y)) onWeather.run(); }
 
         @Override protected void onDraw(Canvas c) {
             float W = getWidth(), H = getHeight(), pad = uf(20);
@@ -346,7 +347,7 @@ public final class Tiles {
             int wt0 = skin.dark ? 0xFF2C3B52 : 0xFFEAF2FF, wt1 = skin.dark ? 0xFF1D2636 : 0xFFD7E5FA;
             float bx = Kit.x(W, wx, ww);
             p.setShader(new LinearGradient(bx, wy, bx + ww * 0.3f, wy + weatherH, wt0, wt1, Shader.TileMode.CLAMP));
-            r.set(bx, wy, bx + ww, wy + weatherH); c.drawRoundRect(r, uf(20), uf(20), p); p.setShader(null);
+            r.set(bx, wy, bx + ww, wy + weatherH); c.drawRoundRect(r, uf(20), uf(20), p); p.setShader(null); wbox.set(r);
             wt.setColor(skin.text); ws.setColor(skin.dark ? 0xFFA9B8CC : 0xFF5A6B82); fc.setColor(skin.dark ? 0xFFC9D4E2 : 0xFF45505E);
             if (st == null) {
                 Glyph.draw(c, Glyph.CLOUD, Kit.x(W, wx + uf(18), uf(40)), wy + uf(20), uf(40), ws.getColor());
@@ -371,7 +372,13 @@ public final class Tiles {
                 double hi = -999, lo = 999;
                 for (int i = 0; i < Math.min(24, f.length()); i++) { double tv = f.optJSONObject(i).optDouble("temperature", Double.NaN); if (!Double.isNaN(tv)) { hi = Math.max(hi, tv); lo = Math.min(lo, tv); } }
                 if (hi > -999) { textEnd(c, "H " + num(hi) + "°", W, pad + uf(16), wy + uf(36), ws); textEnd(c, "L " + num(lo) + "°", W, pad + uf(16), wy + uf(54), ws); }
-                int n = 5; float cw = (ww - uf(16)) / n, fy = wy + uf(96);
+                // hours row from the bottom of the box, so a low box (compact panels) does not cut the temperatures (BUG-039):
+                // label, dot, temperature; without the dot when that is too tall; nothing when even that does not fit
+                float tempY = wy + weatherH - uf(12);
+                boolean dots = weatherH >= uf(146);
+                float fy = dots ? tempY - uf(38) : tempY - uf(22);
+                if (fy - uf(14) < wy + uf(76)) return;
+                int n = ww >= uf(300) ? 5 : 4; float cw = (ww - uf(16)) / n;
                 int[] pick = {0, 1, 2, 4, 6};
                 for (int i = 0; i < n; i++) {
                     JSONObject e = f.optJSONObject(Math.min(f.length() - 1, pick[i] * Math.max(1, f.length() / 12)));
@@ -382,10 +389,12 @@ public final class Tiles {
                     float colX = Kit.x(W, wx + uf(8) + i * cw, cw), mid = colX + cw / 2;
                     c.drawText(lab, mid - fc.measureText(lab) / 2, fy, fc);
                     String ec = e.optString("condition");
-                    p.setColor(ec.startsWith("sunny") ? 0xFFFF9F1A : ec.startsWith("clear") ? 0xFF8FA4C4 : ec.contains("rain") ? 0xFF4FA8FF : 0xFFB8C4D6);
-                    c.drawCircle(mid, fy + uf(13), uf(5), p);
+                    if (dots) {
+                        p.setColor(ec.startsWith("sunny") ? 0xFFFF9F1A : ec.startsWith("clear") ? 0xFF8FA4C4 : ec.contains("rain") ? 0xFF4FA8FF : 0xFFB8C4D6);
+                        c.drawCircle(mid, fy + uf(13), uf(5), p);
+                    }
                     String tv = num(e.optDouble("temperature", 0)) + "°";
-                    c.drawText(tv, mid - fc.measureText(tv) / 2, fy + uf(38), fc);
+                    c.drawText(tv, mid - fc.measureText(tv) / 2, tempY, fc);
                 }
             }
         }

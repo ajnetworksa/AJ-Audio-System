@@ -59,6 +59,8 @@ public class Ha {
     public volatile boolean dataLoaded;
     /** hourly weather forecast of the main weather entity and energy use today (filled by {@link #refreshExtras}) */
     public volatile JSONArray forecast = new JSONArray();
+    /** daily forecast of the same entity (weather sheet); empty when the weather service has none */
+    public volatile JSONArray forecastDaily = new JSONArray();
     public volatile double energyToday = -1, energyYesterday = -1;
     public volatile double[] energyHours = new double[0];
     private final String panelKey;
@@ -361,6 +363,16 @@ public class Ha {
                 JSONObject one = resp == null ? null : resp.optJSONObject(w);
                 JSONArray f = one == null ? null : one.optJSONArray("forecast");
                 if (f != null) { forecast = f; notify(EXTRA, w); }
+            });
+            JSONObjectX d = new JSONObjectX().put("type", "call_service").put("domain", "weather").put("service", "get_forecasts")
+                    .put("service_data", new JSONObjectX().put("type", "daily").o)
+                    .put("target", new JSONObjectX().put("entity_id", w).o).put("return_response", true);
+            send(d.o, (ok, r, e) -> {
+                if (!ok || !(r instanceof JSONObject)) return;          // services without a daily forecast: keep it empty
+                JSONObject resp = ((JSONObject) r).optJSONObject("response");
+                JSONObject one = resp == null ? null : resp.optJSONObject(w);
+                JSONArray f = one == null ? null : one.optJSONArray("forecast");
+                if (f != null) { forecastDaily = f; notify(EXTRA, w); }
             });
         }
         send(new JSONObjectX().put("type", "energy/get_prefs").o, (ok, r, e) -> {

@@ -320,7 +320,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         Dash d = dash();
         music = new Tiles.MusicCard(this, this::openMusic, this::musicCmd);
         if (now != null) music.set(now, art);
-        clock = new Tiles.ClockCard(this, this).onWeather(() -> { if (d.weather != null) showMoreInfo(d.weather); });
+        clock = new Tiles.ClockCard(this, this).onWeather(() -> { if (d.weather != null) showWeather(d.weather); });
         boolean noHa = hub == null || hub.ha == null;
         Ha a = ha();
         boolean hasEnergy = a.energyToday >= 0;
@@ -910,14 +910,187 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         act(t, "temp", cur + dir * at.optDouble("target_temp_step", 0.5));
     }
 
-    /** weather etc.: just a short readout */
-    private void showMoreInfo(String id) {
+    // =================================================================================== weather sheet
+    /** weather: now, the details the weather service gives, the next hours and the next days (BUG-039) */
+    private void showWeather(String id) {
         Ha a = ha(); JSONObject at = a.attrs(id);
-        LinearLayout card = sheetCard(at.optString("friendly_name", id));
-        card.addView(line(Lang.state(a.stateOf(id).replace("-", "_")) + (at.has("temperature") ? " · " + Tiles.num(at.optDouble("temperature")) + "°" : "")
-                + (at.has("humidity") ? " · " + Lang.s("humidity") + " " + Tiles.num(at.optDouble("humidity")) + "%" : "")));
+        String cond = a.stateOf(id);
+        String place = a.config.optString("location_name", "");
+        LinearLayout card = sheetCard(place.isEmpty() ? Lang.s("weather") : place);
+        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+
+        // now: icon, temperature, condition · high / low of today
+        String tu = at.optString("temperature_unit", "°");
+        tu = tu.startsWith("°") ? "°" : " " + tu;
+        LinearLayout now = new LinearLayout(this); now.setGravity(Gravity.CENTER_VERTICAL); now.setPadding(0, u(6), 0, u(4));
+        now.addView(new Glyph.V(this, Glyph.weather(cond), weatherTint(cond)), new LinearLayout.LayoutParams(u(Kit.compact ? 52 : 64), u(Kit.compact ? 52 : 64)));
+        LinearLayout nt = new LinearLayout(this); nt.setOrientation(LinearLayout.VERTICAL); nt.setPaddingRelative(u(16), 0, 0, 0);
+        nt.addView(tv(this, at.has("temperature") ? Tiles.num(at.optDouble("temperature")) + tu : "—", Kit.compact ? 40 : 48, skin.text, LIGHT));
+        String sub = Lang.state(cond.replace("-", "_"));
+        double[] hl = highLow(a.forecastDaily.length() > 0 ? a.forecastDaily : a.forecast, a.forecastDaily.length() > 0 ? 1 : 24);
+        if (hl != null) sub += "  ·  H " + Tiles.num(hl[0]) + "°  L " + Tiles.num(hl[1]) + "°";
+        TextView st = tv(this, sub, 17, skin.sub, REG); st.setPadding(0, u(4), 0, 0); nt.addView(st);
+        now.addView(nt, new LinearLayout.LayoutParams(0, -2, 1));
+        body.addView(now);
+
+        // details: only what the weather service gives
+        List<String[]> det = new ArrayList<>();
+        if (at.has("apparent_temperature")) det.add(new String[]{Lang.s("feels_like"), Tiles.num(at.optDouble("apparent_temperature")) + tu});
+        if (at.has("humidity")) det.add(new String[]{Lang.s("humidity"), Tiles.num(at.optDouble("humidity")) + "%"});
+        if (at.has("wind_speed")) det.add(new String[]{Lang.s("wind"), Tiles.num(at.optDouble("wind_speed")) + " " + at.optString("wind_speed_unit", "km/h")
+                + (at.has("wind_bearing") ? " " + compass(at.optDouble("wind_bearing")) : "")});
+        if (at.has("uv_index")) det.add(new String[]{Lang.s("uv_index"), Tiles.num(at.optDouble("uv_index"))});
+        if (at.has("pressure")) det.add(new String[]{Lang.s("pressure"), Tiles.num(at.optDouble("pressure")) + " " + at.optString("pressure_unit", "hPa")});
+        if (at.has("visibility")) det.add(new String[]{Lang.s("visibility"), Tiles.num(at.optDouble("visibility")) + " " + at.optString("visibility_unit", "km")});
+        if (at.has("cloud_coverage")) det.add(new String[]{Lang.s("clouds"), Tiles.num(at.optDouble("cloud_coverage")) + "%"});
+        if (at.has("dew_point")) det.add(new String[]{Lang.s("dew_point"), Tiles.num(at.optDouble("dew_point")) + tu});
+        int per = Kit.compact ? 2 : 3;
+        for (int i = 0; i < det.size(); i += per) {
+            LinearLayout row = new LinearLayout(this); row.setPadding(0, u(i == 0 ? 14 : 8), 0, 0);
+            for (int j = 0; j < per; j++) {
+                LinearLayout cell = new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL);
+                if (i + j < det.size()) {
+                    cell.setPadding(u(14), u(10), u(14), u(10));
+                    GradientDrawable g = new GradientDrawable(); g.setColor(skin.dark ? 0xFF2A2E35 : 0xFFF1F4F8); g.setCornerRadius(uf(16)); cell.setBackground(g);
+                    cell.addView(tv(this, det.get(i + j)[0], 13, skin.sub, REG));
+                    TextView v = tv(this, det.get(i + j)[1], 19, skin.text, MED); v.setPadding(0, u(4), 0, 0); cell.addView(v);
+                }
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); if (j > 0) p.setMarginStart(u(8));
+                row.addView(cell, p);
+            }
+            body.addView(row);
+        }
+
+        // next hours (sideways)
+        List<JSONObject> hours = upcoming(a.forecast, 12, 3600_000L);
+        if (!hours.isEmpty()) {
+            body.addView(label(Lang.s("next_hours")));
+            LinearLayout strip = new LinearLayout(this);
+            for (int i = 0; i < hours.size(); i++) {
+                JSONObject e = hours.get(i);
+                LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.setPadding(u(6), u(10), u(6), u(10));
+                if (i == 0) { GradientDrawable g = new GradientDrawable(); g.setColor(skin.dark ? 0xFF2A2E35 : 0xFFF1F4F8); g.setCornerRadius(uf(16)); col.setBackground(g); }
+                TextView hh = tv(this, i == 0 ? Lang.s("hour_now") : fmt(e.optString("datetime"), "HH:mm"), 13, skin.sub, REG); hh.setGravity(Gravity.CENTER);
+                col.addView(hh, new LinearLayout.LayoutParams(-1, -2));
+                String ec = e.optString("condition");
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(u(28), u(28)); ip.topMargin = u(8); ip.bottomMargin = u(8);
+                col.addView(new Glyph.V(this, Glyph.weather(ec), weatherTint(ec)), ip);
+                TextView tt = tv(this, e.has("temperature") ? Tiles.num(e.optDouble("temperature")) + "°" : "—", 17, skin.text, MED); tt.setGravity(Gravity.CENTER);
+                col.addView(tt, new LinearLayout.LayoutParams(-1, -2));
+                double pp = e.optDouble("precipitation_probability", 0);
+                TextView rain = tv(this, pp >= 10 ? Tiles.num(pp) + "%" : " ", 12, 0xFF4FA8FF, MED); rain.setGravity(Gravity.CENTER); rain.setPadding(0, u(4), 0, 0);
+                col.addView(rain, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(u(66), -2); if (i > 0) cp.setMarginStart(u(4));
+                strip.addView(col, cp);
+            }
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER); hs.addView(strip);
+            body.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        // next days: day · icon · rain · low ── high
+        List<JSONObject> days = upcoming(a.forecastDaily, 7, 24 * 3600_000L);
+        if (!days.isEmpty()) {
+            body.addView(label(Lang.s("next_days")));
+            double wLo = 999, wHi = -999;
+            for (JSONObject e : days) { wHi = Math.max(wHi, e.optDouble("temperature", wHi)); wLo = Math.min(wLo, e.optDouble("templow", e.optDouble("temperature", wLo))); }
+            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            for (JSONObject e : days) {
+                LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, u(6), 0, u(6));
+                String dt = e.optString("datetime");
+                String name = fmt(dt, "yyyy-MM-dd").equals(today) ? Lang.s("today") : fmt(dt, "EEEE");
+                row.addView(tv(this, name, 17, skin.text, REG), new LinearLayout.LayoutParams(u(Kit.compact ? 92 : 130), -2));
+                String ec = e.optString("condition");
+                row.addView(new Glyph.V(this, Glyph.weather(ec), weatherTint(ec)), new LinearLayout.LayoutParams(u(26), u(26)));
+                double pp = e.optDouble("precipitation_probability", 0);
+                TextView rain = tv(this, pp >= 10 ? Tiles.num(pp) + "%" : "", 13, 0xFF4FA8FF, MED); rain.setPaddingRelative(u(8), 0, 0, 0);
+                row.addView(rain, new LinearLayout.LayoutParams(u(52), -2));
+                double lo = e.optDouble("templow", Double.NaN), hi = e.optDouble("temperature", Double.NaN);
+                TextView l = tv(this, Double.isNaN(lo) ? "" : Tiles.num(lo) + "°", 16, skin.sub, REG); l.setGravity(Gravity.END);
+                row.addView(l, new LinearLayout.LayoutParams(u(48), -2));
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, u(8), 1); bp.setMarginStart(u(10)); bp.setMarginEnd(u(10));
+                row.addView(new RangeBar(this, wLo, wHi, Double.isNaN(lo) ? hi : lo, hi), bp);
+                row.addView(tv(this, Double.isNaN(hi) ? "" : Tiles.num(hi) + "°", 16, skin.text, MED), new LinearLayout.LayoutParams(u(48), -2));
+                body.addView(row);
+            }
+        }
+
+        MaxScroll sv = new MaxScroll(this, Math.max(u(200), root.getHeight() - u(Kit.compact ? 110 : 170)));
+        sv.setVerticalScrollBarEnabled(false); sv.setOverScrollMode(View.OVER_SCROLL_NEVER); sv.addView(body);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, -2));
         sheetFor = id;
         openSheet(card, null);
+    }
+
+    private int weatherTint(String cond) {
+        if (cond == null) return skin.sub;
+        if (cond.startsWith("sunny")) return 0xFFFF9F1A;
+        if (cond.contains("rain") || cond.contains("pour") || cond.contains("lightning") || cond.contains("hail")) return 0xFF4FA8FF;
+        return skin.dark ? 0xFFC9D4E2 : 0xFF6B7C93;
+    }
+    private static String compass(double deg) {
+        String[] en = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}, ar = {"ش", "ش.ق", "ق", "ج.ق", "ج", "ج.غ", "غ", "ش.غ"};
+        int i = (int) Math.round(((deg % 360) + 360) % 360 / 45.0) % 8;
+        return Lang.ar ? ar[i] : en[i];
+    }
+    private static Date parseTime(String iso) {
+        if (iso == null || iso.length() < 10) return null;
+        String s = iso.replaceAll("\\.\\d+", "");                       // drop fractions of a second
+        try { return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).parse(s); } catch (Exception ignored) { }
+        try { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(s.substring(0, 10)); } catch (Exception ignored) { }
+        return null;
+    }
+    private static String fmt(String iso, String pattern) {
+        Date d = parseTime(iso);
+        return d == null ? "" : new SimpleDateFormat(pattern, pattern.startsWith("EEE") ? Lang.locale() : Locale.US).format(d);
+    }
+    /** forecast entries from the current hour / day on, at most {@code max} */
+    private static List<JSONObject> upcoming(JSONArray f, int max, long step) {
+        List<JSONObject> out = new ArrayList<>();
+        long from = System.currentTimeMillis() - step;
+        for (int i = 0; f != null && i < f.length() && out.size() < max; i++) {
+            JSONObject e = f.optJSONObject(i); if (e == null) continue;
+            Date d = parseTime(e.optString("datetime"));
+            if (d == null || d.getTime() > from) out.add(e);
+        }
+        return out;
+    }
+    /** high / low over the first {@code n} entries (daily: today's entry) */
+    private static double[] highLow(JSONArray f, int n) {
+        double hi = -999, lo = 999;
+        for (int i = 0; f != null && i < Math.min(n, f.length()); i++) {
+            JSONObject e = f.optJSONObject(i); if (e == null) continue;
+            double t = e.optDouble("temperature", Double.NaN), l = e.optDouble("templow", t);
+            if (!Double.isNaN(t)) hi = Math.max(hi, t);
+            if (!Double.isNaN(l)) lo = Math.min(lo, l);
+        }
+        return hi > -999 && lo < 999 ? new double[]{hi, lo} : null;
+    }
+
+    /** a day's low–high on the scale of the whole week */
+    private final class RangeBar extends View {
+        private final double min, max, lo, hi;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        RangeBar(android.content.Context c, double min, double max, double lo, double hi) { super(c); this.min = min; this.max = max; this.lo = lo; this.hi = hi; }
+        @Override protected void onDraw(Canvas c) {
+            float W = getWidth(), H = getHeight(), r = H / 2;
+            p.setShader(null); p.setColor(skin.dark ? 0xFF33373F : 0xFFE3E8EF);
+            c.drawRoundRect(0, 0, W, H, r, r, p);
+            if (Double.isNaN(lo) || Double.isNaN(hi) || max <= min) return;
+            float a = (float) ((lo - min) / (max - min)) * W, b = (float) ((hi - min) / (max - min)) * W;
+            if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) { float t = W - b; b = W - a; a = t; }
+            b = Math.max(b, a + H);
+            p.setShader(new LinearGradient(0, 0, W, 0, 0xFF4FA8FF, 0xFFFF9F1A, Shader.TileMode.CLAMP));
+            c.drawRoundRect(a, 0, Math.min(W, b), H, r, r, p);
+        }
+    }
+
+    /** a scroll view that is only as tall as its content, up to {@code max} */
+    private static final class MaxScroll extends ScrollView {
+        private final int max;
+        MaxScroll(android.content.Context c, int max) { super(c); this.max = max; }
+        @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST)); }
     }
 
     private LinearLayout sheetCard(String title) {
@@ -1062,10 +1235,12 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         else c.addView(new Nav.LogoMark(this), new LinearLayout.LayoutParams(u(96), u(96)));
         String o = cfg.ownerShow() ? cfg.owner() : "";
         if (!o.isEmpty()) {
-            TextView w = tv(this, Lang.s("welcome"), 18, skin.sub, REG); w.setPadding(0, u(30), 0, 0); c.addView(w);
-            TextView on = tv(this, o, 34, skin.text, MED); on.setPadding(0, u(6), 0, 0); c.addView(on);
+            TextView w = tv(this, Lang.s("welcome"), 18, skin.sub, REG); w.setPadding(0, u(30), 0, 0); w.setGravity(Gravity.CENTER_HORIZONTAL); c.addView(w);
+            TextView on = tv(this, o, 34, skin.text, MED); on.setPadding(0, u(6), 0, 0); on.setGravity(Gravity.CENTER_HORIZONTAL); c.addView(on);
         }
+        // the lines fill the width of the column: centre the text itself (it sat at the start – BUG-039)
         TextView b = tv(this, "AJ NETWORK SOLUTIONS", 13, skin.sub, MED); b.setLetterSpacing(0.2f); b.setPadding(0, u(o.isEmpty() ? 26 : 34), 0, 0);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
         c.addView(b);
         s.addView(c, new FrameLayout.LayoutParams(-1, -1));
         root.addView(s, new FrameLayout.LayoutParams(-1, -1));
