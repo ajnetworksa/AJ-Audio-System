@@ -195,7 +195,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
     private void buildHome() {
         DashHub hub = hub();
         LinearLayout c = card(null);
-        EditText haUrl = field(c, "Home Assistant address", cfg.haUrlRaw(), "empty = http://" + cfg.host() + ":8123", false);
+        EditText haUrl = field(c, "Home Assistant address", cfg.haUrlRaw(), "empty = http://" + cfg.host() + " (port 8123 or 80 found automatically)", false);
         EditText haTok = field(c, "Advanced: Home Assistant token", "", cfg.haToken().isEmpty() ? "paste a token instead of signing in" : "saved – paste a new one to replace", true);
         // this panel's room: HA areas (auto = matched by panel name)
         java.util.List<String[]> areas = new java.util.ArrayList<>();

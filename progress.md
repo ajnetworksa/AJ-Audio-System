@@ -58,12 +58,16 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-08 (later)
+- **AJ Panel 0.13.3 – Home Assistant on port 80 (BUG-041/FIX-039).** The lab Pi was re-installed; Home Assistant OS
+  installed since 2026.8 listens on port 80 instead of 8123, so panels (default address `<Pi>:8123`) lost Home
+  Assistant. The panel now finds the port itself (8123, then 80) for addresses without a port; explicit ports unchanged.
+
 ### 2026-12-08
 - **AJ Panel 0.13.2 – Settings looks like settings (BUG-040/FIX-038).** Owner's photo of the 4" panel: Settings was the old
   player screen (cover, "Nothing playing", transport) with status and log, everything cut off. Now sections (Status, Sign in,
   Home Assistant, Look & screen, PINs, Music, Updates, Diagnostics) – list + section side by side on wide panels, list → section on
   4" panels; labels above fields, switches, the log only under Diagnostics.
-
 ### 2026-12-06 (evening)
 - **AJ Panel 0.13.1 – look fixes from the owner's photos (BUG-039/FIX-037).** Splash text centred; weather hours no longer cut off on 4" panels; long low landscape panels (PX30 bar screen) get the big layout again (compact only for about-square screens); tapping the weather opens a real weather sheet (now, details, next hours, next days; EN/AR). CI test compiles `YouTube.java`. Needs a check on all three panel sizes.
 

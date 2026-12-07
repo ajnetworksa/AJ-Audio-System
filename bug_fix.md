@@ -201,6 +201,17 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-039
+**BUG-041 – panels cannot reach Home Assistant on port 80**
+- An address without a port (also the default `http://<music server>`) gets the port that really answers like Home
+  Assistant: first 8123 (older installs behave as before), then 80. Check = `GET /api/` → 401/200 from HA's aiohttp
+  server (`Server: Python/… aiohttp/…`), so another web server on port 80 is not taken for HA. Detected once per host in
+  the background, then the panel reconnects; retried at most once a minute while HA is not reachable.
+- An explicit port (`http://192.168.8.5:8123`, `:80`) and https addresses are used exactly as typed.
+- Sign-in (`HaLogin`) uses the same detection. Settings and `aj_tools` say "port 8123 or 80 found automatically".
+- Verify: panel with an empty Home Assistant address and a freshly installed HA OS → logcat `ha: 192.168.8.5 answers
+  on port 80`, dashboard loads; an older install still connects on 8123.
+
 ## FIX-038
 **BUG-040 – a real Settings screen**
 - `SettingsActivity` rebuilt: header (‹ back, "Settings", version), sections Status · Sign in · Home Assistant · Look & screen · PINs ·

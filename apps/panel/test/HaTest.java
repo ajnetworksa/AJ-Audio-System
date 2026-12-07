@@ -342,6 +342,23 @@ public class HaTest {
 
         // misc
         check(Ha.wsUrl("http://192.168.8.5:8123/").equals("ws://192.168.8.5:8123/api/websocket") && Ha.wsUrl("192.168.8.5").equals("ws://192.168.8.5:8123/api/websocket") && Ha.wsUrl("https://ha.example.com").equals("wss://ha.example.com/api/websocket"), "wsUrl");
+        // BUG-040: Home Assistant OS installed since 2026.8 listens on port 80
+        check(Ha.hostWithoutPort("http://192.168.8.9").equals("192.168.8.9") && Ha.hostWithoutPort("http://192.168.8.9:8123") == null
+                && Ha.hostWithoutPort("https://ha.example.com") == null, "address without a port is recognised");
+        Ha.rememberPort("192.168.8.9", 80);
+        check(Ha.wsUrl("http://192.168.8.9").equals("ws://192.168.8.9:80/api/websocket")
+                && Ha.wsUrl("http://192.168.8.9:8123").equals("ws://192.168.8.9:8123/api/websocket"), "detected port 80 is used, an explicit port wins");
+        check(Ha.httpWithPort("192.168.8.9/").equals("http://192.168.8.9:80"), "sign-in address gets the detected port");
+        com.sun.net.httpserver.HttpServer fake = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        fake.createContext("/api/", ex -> { ex.getResponseHeaders().add("Server", "Python/3.13 aiohttp/3.11.0"); byte[] b = "401: Unauthorized".getBytes();
+            ex.sendResponseHeaders(401, b.length); ex.getResponseBody().write(b); ex.close(); });
+        fake.start();
+        com.sun.net.httpserver.HttpServer other = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        other.createContext("/", ex -> { ex.getResponseHeaders().add("Server", "nginx"); ex.sendResponseHeaders(401, -1); ex.close(); });
+        other.start();
+        check(Ha.looksLikeHa("127.0.0.1", fake.getAddress().getPort()) && !Ha.looksLikeHa("127.0.0.1", other.getAddress().getPort())
+                && !Ha.looksLikeHa("127.0.0.1", 1), "Home Assistant recognised by its answer, not any web server");
+        fake.stop(0); other.stop(0);
         check(Skin.pick("auto", "above_horizon") == Skin.PEARL && Skin.pick("auto", "below_horizon") == Skin.GRAPHITE && Skin.pick("graphite", "above_horizon") == Skin.GRAPHITE && Skin.pick("pearl", null) == Skin.PEARL, "Skin.pick");
         Lang.ar = true; check(Lang.s("home").equals("الرئيسية") && Lang.f("lights_on", 3).startsWith("3 "), "Arabic strings"); Lang.ar = false;
         check(Dash.cleanName("Living Room Ceiling Light", "Living Room", "light.x").equals("Ceiling Light") && Dash.cleanName("Living Room", "Living Room", "light.x").equals("Living Room"), "cleanName");

@@ -40,6 +40,12 @@ public class DashHub implements Ha.Listener {
     /** (re)start when address/token changed; stop when there is no token */
     void sync() {
         String url = cfg.haUrl(), tok = cfg.haToken();
+        // an address without a port: find out once whether Home Assistant answers on 8123 or 80, then reconnect
+        String bare = Ha.hostWithoutPort(url);
+        if (!tok.isEmpty() && Ha.shouldDetect(bare)) {
+            new Thread(() -> { int port = Ha.detectPort(bare); Log.i("ha: " + bare + " answers on port " + port); main.post(this::sync); },
+                    "ha-port").start();
+        }
         String want = tok.isEmpty() ? "" : Ha.wsUrl(url) + "|" + tok.hashCode();
         Ha cur = ha;
         if (cur != null && cur.sig().equals(want)) return;

@@ -31,8 +31,7 @@ public final class HaLogin {
     /** blocking; base = http://host:8123 */
     public static Result login(String base, String user, String pass, String panelName, String hostId) {
         Result r = new Result(); r.user = user;
-        base = base.trim(); if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        if (!base.startsWith("http")) base = "http://" + base;
+        base = Ha.httpWithPort(base);           // an address without a port: 8123 or 80, whichever is Home Assistant
         try {
             JSONObject f = json("POST", base + "/auth/login_flow", new JSONObject().put("client_id", CLIENT)
                     .put("handler", new JSONArray().put("homeassistant").put(JSONObject.NULL)).put("redirect_uri", CLIENT).toString(), "application/json");

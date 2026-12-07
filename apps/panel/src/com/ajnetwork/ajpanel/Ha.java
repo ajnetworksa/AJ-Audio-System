@@ -69,16 +69,71 @@ public class Ha {
         this.url = wsUrl(url); this.token = token; this.ui = ui; this.panelKey = panelKey;
     }
 
-    /** http://host:8123 → ws://host:8123/api/websocket */
+    /** http://host:8123 → ws://host:8123/api/websocket; a plain-http address without a port gets the detected port */
     static String wsUrl(String u) {
         u = u.trim();
         if (u.endsWith("/")) u = u.substring(0, u.length() - 1);
         if (u.startsWith("https://")) u = "wss://" + u.substring(8);
         else if (u.startsWith("http://")) u = "ws://" + u.substring(7);
         else if (!u.startsWith("ws://") && !u.startsWith("wss://")) u = "ws://" + u;
-        if (!u.substring(u.indexOf("//") + 2).contains(":") && u.startsWith("ws://")) u += ":8123";
+        String host = hostWithoutPort(u);
+        if (host != null) u = u.replace("//" + host, "//" + host + ":" + portFor(host));
         if (!u.endsWith("/api/websocket")) u += "/api/websocket";
         return u;
+    }
+
+    // ---- Home Assistant's port when the address has none (BUG-040): 8123 on older installs, 80 on Home Assistant OS
+    //      installed since 2026.8. Detected once per host (8123 first, so older installs behave as before).
+    private static final java.util.Map<String, Integer> PORTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Long> TRIED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** the host of a plain http/ws address that has no port, else null (explicit port, https/wss, or a path) */
+    static String hostWithoutPort(String u) {
+        if (u == null) return null;
+        u = u.trim();
+        if (u.startsWith("https://") || u.startsWith("wss://")) return null;
+        int s = u.indexOf("//"); String rest = s >= 0 ? u.substring(s + 2) : u;
+        int slash = rest.indexOf('/'); String auth = slash >= 0 ? rest.substring(0, slash) : rest;
+        if (auth.isEmpty() || auth.contains(":") || auth.contains("@")) return null;
+        return auth;
+    }
+    static int portFor(String host) { Integer p = PORTS.get(host); return p == null ? 8123 : p; }
+    static void rememberPort(String host, int port) { PORTS.put(host, port); }
+    /** true once a minute at most, while the port of this host is not known yet */
+    static boolean shouldDetect(String host) {
+        if (host == null || PORTS.containsKey(host)) return false;
+        Long t = TRIED.get(host); long now = System.currentTimeMillis();
+        if (t != null && now - t < 60_000) return false;
+        TRIED.put(host, now); return true;
+    }
+    /** blocking: the first of 8123 / 80 that answers like Home Assistant; remembered. 8123 when neither answers. */
+    static int detectPort(String host) {
+        for (int port : new int[]{8123, 80}) if (looksLikeHa(host, port)) { PORTS.put(host, port); return port; }
+        return portFor(host);
+    }
+    /** HA's /api/ without a token: 401 from its aiohttp server (with a token: 200 "API running.") */
+    static boolean looksLikeHa(String host, int port) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL("http://" + host + ":" + port + "/api/").openConnection();
+            c.setConnectTimeout(2500); c.setReadTimeout(2500); c.setInstanceFollowRedirects(false);
+            int code = c.getResponseCode();
+            String server = String.valueOf(c.getHeaderField("Server")).toLowerCase(java.util.Locale.US);
+            return (code == 401 || code == 200) && (server.contains("aiohttp") || server.contains("python"));
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+    /** an http base with the port filled in (blocking: may detect it) – for sign-in and other plain HTTP calls */
+    static String httpWithPort(String base) {
+        base = base.trim(); if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        if (!base.startsWith("http")) base = "http://" + base;
+        String host = hostWithoutPort(base);
+        if (host == null) return base;
+        int port = PORTS.containsKey(host) ? PORTS.get(host) : detectPort(host);
+        return base.replace("//" + host, "//" + host + ":" + port);
     }
 
     public String sig() { return url + "|" + token.hashCode(); }

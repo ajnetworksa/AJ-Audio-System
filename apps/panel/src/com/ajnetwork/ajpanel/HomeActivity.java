@@ -393,7 +393,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             String u = user.getText().toString().trim(), pw = pass.getText().toString(), a = addr.getText().toString().trim();
             PanelService s = PanelService.instance;
             if (u.isEmpty() || pw.isEmpty() || s == null) return;
-            cfg.edit().putString("ha_url", a.equals("http://" + cfg.host() + ":8123") ? "" : a).commit();
+            cfg.edit().putString("ha_url", a.equals("http://" + cfg.host()) || a.equals("http://" + cfg.host() + ":8123") ? "" : a).commit();
             result.setTextColor(skin.sub); result.setText(Lang.s("signing_in"));
             s.login(u, pw, music.isChecked() ? "both" : "home", () -> {
                 String r = s.loginResult;
