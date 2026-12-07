@@ -45,7 +45,7 @@ if "MediaWatch" not in s:
 # "Play in my room" offers: "Not now" button
 if "RouteReceiver" not in s:
     i = s.rindex("</application>")
-    s = s[:i] + """    <receiver android:name=".AutoRoute$RouteReceiver" android:exported="false"/>
+    s = s[:i] + """    <receiver android:name=".RouteReceiver" android:exported="false"/>
     """ + s[i:]
 # YouTube app → Share → AJ Audio Client: plays the link in a room through Music Assistant (C16)
 if "android.intent.action.SEND" not in s:

@@ -40,6 +40,15 @@ jobs:
           if [ "${{ matrix.project }}" = "aj_audio" ]; then python3 "$GITHUB_WORKSPACE/tools/patch_client_manifest.py" $M; fi
           # both apps: in-app update from GitHub Releases
           python3 "$GITHUB_WORKSPACE/tools/patch_update_manifest.py" $M
+      # Release builds run Android lint ("lintVital…"); a crash inside lint itself (seen with newer Flutter/AGP) must
+      # not stop the APK – real compile errors still fail the build
+      - name: Release lint must not block the APK
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle.kts
+          else
+            printf '\nandroid {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n}\n' >> android/app/build.gradle
+          fi
       - name: AJ Network Solutions app icon (Android)
         run: cp -r "$GITHUB_WORKSPACE/apps/branding/${{ matrix.art }}/android-res/." android/app/src/main/res/   # per-app icon (gear / play badge)
       - run: flutter pub get

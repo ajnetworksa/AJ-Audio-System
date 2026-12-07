@@ -4,7 +4,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -106,15 +105,5 @@ public final class AutoRoute {
         Intent i = new Intent(c, CaptureActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("target", room).putExtra("targetName", roomName);
         return PendingIntent.getActivity(c, req, i, flags);
-    }
-
-    /** "Not now": no offers for this app for an hour */
-    public static class RouteReceiver extends BroadcastReceiver {
-        @Override public void onReceive(Context c, Intent i) {
-            String pkg = i.getStringExtra("pkg");
-            if (SNOOZE.equals(i.getAction()) && pkg != null)
-                Capture.prefs(c).edit().putLong("snooze_" + pkg, System.currentTimeMillis() + 60 * 60_000L).apply();
-            cancel(c);
-        }
     }
 }
