@@ -201,6 +201,16 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-040
+**BUG-042 – microphone asked before the call starts**
+- `CallActivity`: an outgoing call waits for Android's answer to the microphone question, then connects (without the
+  permission it still connects, listen-only, and logs "microphone not allowed"). Incoming and door calls ask while it
+  rings; answering waits for the answer if the question is still open.
+- Why the call page itself works without https: `rtc.html` is loaded as `https://ajpanel.invalid/` from the APK (a
+  secure page for Android's WebView), the microphone is granted only to that origin. Phones and PCs in the browser need
+  the home's https address instead (AJ Netweb Remote Access 1.5.0, INTEGRATION C17).
+- Verify: fresh install without `pm grant` → call another room → Allow → the other room hears the panel.
+
 ## FIX-039
 **BUG-041 – panels cannot reach Home Assistant on port 80**
 - An address without a port (also the default `http://<music server>`) gets the port that really answers like Home

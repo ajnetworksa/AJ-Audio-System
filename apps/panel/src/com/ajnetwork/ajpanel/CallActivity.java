@@ -129,9 +129,32 @@ public class CallActivity extends Activity {
         ringer = new Ringer();
         if (!OUT.equals(mode)) ringer.start();
         h.postDelayed(watch, 1000);
-        if (OUT.equals(mode)) startTalk();
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+        // ask for the microphone while it rings, so it is there when answered; an outgoing call waits for the answer
+        if (OUT.equals(mode)) withMic(this::startTalk); else if (!micGranted()) askMic();
+    }
+
+    // ------------------------------------------------------------------ microphone permission (0.13.3, BUG-042)
+    private Runnable afterMic; private boolean micAsking;
+    private boolean micGranted() {
+        return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void askMic() {
+        if (micAsking) return;
+        micAsking = true;
+        requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+    }
+    /** runs r once Android has answered the microphone question (granted or not: without it the call is listen-only) */
+    private void withMic(Runnable r) {
+        if (micGranted()) { r.run(); return; }
+        afterMic = r; askMic();
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code != 7) return;
+        micAsking = false;
+        if (!micGranted()) Log.i("call: microphone not allowed – listen only");
+        Runnable r = afterMic; afterMic = null;
+        if (r != null && !isFinishing()) r.run();
     }
     private static String str(String s) { return s == null ? "" : s; }
 
@@ -347,13 +370,13 @@ public class CallActivity extends Activity {
             JSONObject r = api.doorCall("answer", sid);
             boolean ok = r != null && r.optBoolean("ok");
             Log.i("door station: answer → " + (ok ? "ok" : "failed"));
-            h.post(() -> { if (ok) startTalk(); else { talking = false; say(Lang.s("call_failed")); refresh(); } });
+            h.post(() -> { if (ok) withMic(this::startTalk); else { talking = false; say(Lang.s("call_failed")); refresh(); } });
         }, "door-answer").start();
     }
     void answerRoom() {
         if (ringer != null) ringer.stop();
         talking = true; refresh();
-        startTalk();
+        withMic(this::startTalk);
     }
     private void toggleMute() { muted = !muted; js("mute(" + muted + ")"); refresh(); }
 

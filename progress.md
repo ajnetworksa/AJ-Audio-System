@@ -62,6 +62,10 @@ Newest entries on top. Decisions are `D-###`.
 - **AJ Panel 0.13.3 – Home Assistant on port 80 (BUG-041/FIX-039).** The lab Pi was re-installed; Home Assistant OS
   installed since 2026.8 listens on port 80 instead of 8123, so panels (default address `<Pi>:8123`) lost Home
   Assistant. The panel now finds the port itself (8123, then 80) for addresses without a port; explicit ports unchanged.
+- **Intercom talk-back needs https in browsers – panels are fine (BUG-042/FIX-040).** Checked the call screen: its page
+  runs inside the app as `https://ajpanel.invalid/`, so the microphone works over plain http to Home Assistant. Fixed the
+  order on outgoing calls (wait for the microphone permission first). Phones/PCs at home get their own https address from
+  AJ Netweb Remote Access 1.5.0 (INTEGRATION C17).
 
 ### 2026-12-08
 - **AJ Panel 0.13.2 – Settings looks like settings (BUG-040/FIX-038).** Owner's photo of the 4" panel: Settings was the old
