@@ -58,6 +58,13 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-08 (evening)
+- **AJ Panel 0.13.4 – crash reason for the installer (INTEGRATION C1 `crash_info`).** `/api/info` keeps `crashed`
+  (true/false) and adds `crash_info`: one line – time, the error and the first AJ Panel code line
+  (`Log.crashReason()`, max 200 chars, words after token/password/bearer hidden, never the log after the crash).
+  The AJ Netweb agent (Remote Access 1.5.1) now passes it on, with `ha`, `room_access` and `zigbee_serial` (O5); the
+  platform shows the reason in the crash alert and warns when a panel is not connected to Home Assistant.
+
 ### 2026-12-08 (later)
 - **AJ Panel 0.13.3 – Home Assistant on port 80 (BUG-041/FIX-039).** The lab Pi was re-installed; Home Assistant OS
   installed since 2026.8 listens on port 80 instead of 8123, so panels (default address `<Pi>:8123`) lost Home

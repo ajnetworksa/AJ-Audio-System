@@ -56,6 +56,21 @@ public final class Log {
         } catch (Exception ignored) { }
         return sb.toString();
     }
+    /** one line for the installer's alert (0.13.4, INTEGRATION C1 "crash_info"): when, which error, where in our code.
+     *  Only the exception text and our own frame - never the log that follows in the crash file. */
+    public static String crashReason() {
+        String[] l = lastCrash().split("\n");
+        if (l.length < 2) return "";
+        String when = l[0].length() >= 19 ? l[0].substring(0, 19) : l[0];
+        String err = l[1].trim(), where = "";
+        for (int i = 2; i < l.length && i < 80; i++) {
+            String x = l[i].trim();
+            if (x.startsWith("---")) break;
+            if (x.startsWith("at com.ajnetwork.")) { where = " " + x.substring(17); break; }
+        }
+        String out = when + " " + err.replaceAll("(?i)(bearer|token|password)[=: ]+\\S+", "$1 …") + where;
+        return out.length() > 200 ? out.substring(0, 200) : out;
+    }
     /** this app's own Android log (errors of the sync player, system messages about us) */
     public static String logcat(int lines) {
         StringBuilder sb = new StringBuilder();

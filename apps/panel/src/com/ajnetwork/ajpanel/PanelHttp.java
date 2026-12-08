@@ -295,7 +295,7 @@ public class PanelHttp {
                 .put("server_ok", n != null && n.serverOk).put("registered", n != null && n.registered)
                 .put("status", n == null ? "starting" : svc.statusLine(n))
                 .put("volume", n == null ? -1 : n.volume).put("sdk", Build.VERSION.SDK_INT)
-                .put("crashed", !Log.lastCrash().isEmpty())
+                .put("crashed", !Log.lastCrash().isEmpty()).put("crash_info", Log.crashReason())
                 .put("update_available", Updater.availableVersion)
                 .put("silent_update", Updater.silent(svc))
                 .put("silent_via", AdminReceiver.owner(svc) ? "device owner" : LocalAdb.ok(svc) ? "local adb" : "").put("adb_pair", LocalAdb.state)
