@@ -57,8 +57,9 @@ public class Cfg {
     public String maBase() { return "http://" + host() + ":" + maPort(); }
 
     // ------------------------------------------------------------------ smart-home dashboard (HomeActivity)
-    /** Home Assistant address; default = the music server (same Pi) on 8123 */
-    public String haUrl()   { String u = p.getString("ha_url", ""); return u.isEmpty() ? "http://" + host() + ":8123" : u; }
+    /** Home Assistant address; default = the music server (same Pi) – port found automatically (8123, or 80 on new
+     *  Home Assistant OS installs since 2026.8) */
+    public String haUrl()   { String u = p.getString("ha_url", ""); return u.isEmpty() ? "http://" + host() : u; }
     /** HA long-lived access token (typed/pasted on the panel or sent by the Installer) – never logged */
     /** Home Assistant user this panel signed in as (labels "AJ <user>" decide what it shows) */
     public String haUser() { return p.getString("ha_user", ""); }

@@ -111,7 +111,7 @@ while ($true) {
       # The token is typed here by you, sent to the panel and stored there - this script does not save or print it.
       $ps = @(Pick "Dashboard settings for:"); if (-not $ps.Count) { continue }
       $x = @()
-      $url = Read-Host "Home Assistant address (Enter = same Pi as Music Assistant, port 8123)"; if ($url) { $x += "--es ha_url $url" }
+      $url = Read-Host "Home Assistant address (Enter = same Pi as Music Assistant, port 8123 or 80 found automatically)"; if ($url) { $x += "--es ha_url $url" }
       # sign-in: the panel's own username + password (same user in Music Assistant and Home Assistant) - the panel keeps
       # only tokens; labels "AJ <username>" in Home Assistant then decide what that panel shows
       $login = $null
