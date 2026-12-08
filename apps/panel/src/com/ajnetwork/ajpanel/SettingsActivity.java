@@ -3,6 +3,7 @@ package com.ajnetwork.ajpanel;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,193 +13,190 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.ImageView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Full-screen now playing (left) + status/settings (right). */
+/**
+ * Panel settings (0.13.2, BUG-040): a real settings screen in the panel's look – sections on the left (or a list on
+ * 4" panels, tap = open the section, ‹ = back), the chosen section on the right. No music player here (that is the
+ * Music screen) and the log only under Diagnostics. Same settings and actions as before.
+ */
 public class SettingsActivity extends Activity implements PanelService.Listener {
+    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7;
+    private static final String[][] SECTIONS = {
+            {"Status", "Connections at a glance"},
+            {"Sign in", "Panel user for Home Assistant + Music"},
+            {"Home Assistant", "Address, token, room"},
+            {"Look & screen", "Theme, language, owner name, screensaver"},
+            {"PINs", "Owner and installer PIN"},
+            {"Music", "Server, panel name, sound"},
+            {"Updates", "AJ Panel version"},
+            {"Diagnostics", "Log for support"},
+    };
+
     private Cfg cfg;
-    private ImageView art;
-    private TextView title, sub, user, status, log, time;
-    private Button pauseHere, leave, playPause;
-    private SeekBar vol;
-    private boolean touchingVol;
-    private View settings;
-    private ScrollView settingsScroll, logScroll;
-    private void showSettings(boolean on) {
-        settingsScroll.setVisibility(on ? View.VISIBLE : View.GONE);
-        logScroll.setVisibility(on ? View.GONE : View.VISIBLE);
-    }
+    private boolean twoPane;
+    private int section = -1;
+    private LinearLayout list, body;
+    private ScrollView bodyScroll;
+    private TextView headerTitle, back;
+    private final TextView[] rows = new TextView[SECTIONS.length];
+    // live parts (Status, Diagnostics)
+    private NowPlaying last;
+    private TextView statusMusic, statusHa, statusSync, statusServer, statusId, statusUser, logView;
+
+    private int dp(float v) { return Ui.dp(this, v); }
+    private float sp(float v) { return Kit.compact ? v * 0.9f : v; }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         cfg = new Cfg(this);
         Nav.setup(this);
         Nav.applyLook(cfg);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN);
         PanelService.start(this);
-        int pad = Ui.dp(this, 20);
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        twoPane = m.widthPixels / m.density >= 720;
 
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.PAGE);
-        root.setPadding(pad, pad, pad, pad);
+        root.setLayoutDirection(Lang.ar ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        int pad = dp(Kit.compact ? 12 : 20);
+        root.setPadding(pad, pad, pad, 0);
 
-        // ---- left: now playing ----
-        LinearLayout np = new LinearLayout(this);
-        np.setOrientation(LinearLayout.VERTICAL);
-        np.setGravity(Gravity.CENTER_HORIZONTAL);
-        art = new ImageView(this);
-        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        art.setBackground(Ui.round(this, Ui.CARD, 18));
-        art.setClipToOutline(true);
-        np.addView(art, new LinearLayout.LayoutParams(Ui.dp(this, 260), Ui.dp(this, 260)));
-        title = Ui.text(this, "Nothing playing", 30, Ui.TEXT, true);
-        title.setGravity(Gravity.CENTER); title.setPadding(0, pad, 0, 0);
-        sub = Ui.text(this, "", 20, Ui.SUB, false); sub.setGravity(Gravity.CENTER);
-        user = Ui.text(this, "", 20, Ui.ACCENT, false); user.setGravity(Gravity.CENTER);
-        time = Ui.text(this, "", 16, Ui.SUB, false); time.setGravity(Gravity.CENTER);
-        np.addView(title, fill()); np.addView(sub, fill()); np.addView(user, fill()); np.addView(time, fill());
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
-        row.setPadding(0, pad, 0, 0);
-        Button prev = Ui.button(this, "⏮"); prev.setOnClickListener(v -> svc(s -> s.groupCmd("previous")));
-        playPause = Ui.button(this, "⏯"); playPause.setOnClickListener(v -> svc(PanelService::playPause));
-        Button next = Ui.button(this, "⏭"); next.setOnClickListener(v -> svc(s -> s.groupCmd("next")));
-        pauseHere = Ui.button(this, "⏸ Pause here"); pauseHere.setOnClickListener(v -> svc(PanelService::pauseHere));
-        leave = Ui.button(this, "⏏ Leave group"); leave.setOnClickListener(v -> svc(PanelService::leaveGroup));
-        for (Button x : new Button[]{prev, playPause, next, pauseHere, leave}) {
-            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 60));
-            l.setMarginEnd(Ui.dp(this, 10)); row.addView(x, l);
+        // header: ‹ back · title · version
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        back = Ui.text(this, Lang.ar ? "›" : "‹", 30, Ui.TEXT, false);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(Ui.round(this, Ui.BUTTON, 22));
+        back.setOnClickListener(v -> goBack());
+        head.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        headerTitle = Ui.text(this, Lang.s("settings"), sp(26), Ui.TEXT, true);
+        headerTitle.setPaddingRelative(dp(14), 0, 0, 0);
+        head.addView(headerTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.text(this, "AJ Panel " + version(), sp(14), Ui.SUB, false));
+        root.addView(head, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        LinearLayout panes = new LinearLayout(this);
+        list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < SECTIONS.length; i++) list.addView(sectionRow(i));
+        ScrollView listScroll = new ScrollView(this); listScroll.setVerticalScrollBarEnabled(false);
+        listScroll.addView(list);
+        body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, 0, 0, dp(40));
+        bodyScroll = new ScrollView(this); bodyScroll.addView(body);
+        LinearLayout.LayoutParams top = new LinearLayout.LayoutParams(-1, 0, 1); top.topMargin = dp(12);
+        if (twoPane) {
+            panes.addView(listScroll, new LinearLayout.LayoutParams(dp(300), -1));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -1, 1); bl.setMarginStart(dp(20));
+            panes.addView(bodyScroll, bl);
+        } else {
+            FrameLayout f = new FrameLayout(this);
+            f.addView(listScroll, new FrameLayout.LayoutParams(-1, -1));
+            f.addView(bodyScroll, new FrameLayout.LayoutParams(-1, -1));
+            panes.addView(f, new LinearLayout.LayoutParams(-1, -1));
         }
-        np.addView(row);
-        vol = new SeekBar(this); vol.setMax(100);
-        vol.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) { }
-            public void onStartTrackingTouch(SeekBar s) { touchingVol = true; }
-            public void onStopTrackingTouch(SeekBar s) { touchingVol = false; int v = s.getProgress(); svc(x -> x.setVolume(v)); }
-        });
-        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(Ui.dp(this, 420), Ui.dp(this, 56));
-        vl.topMargin = Ui.dp(this, 10);
-        np.addView(vol, vl);
-        root.addView(np, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 3));
-
-        // ---- right: status + settings ----
-        LinearLayout side = new LinearLayout(this);
-        side.setOrientation(LinearLayout.VERTICAL);
-        side.setBackground(Ui.round(this, Ui.CARD, 18));
-        side.setPadding(pad, pad, pad, pad);
-        side.addView(Ui.text(this, "AJ Panel " + version(), 22, Ui.TEXT, true));
-        status = Ui.text(this, "", 15, Ui.SUB, false); status.setSingleLine(false); status.setMaxLines(6);
-        side.addView(status);
-        Button set = Ui.button(this, "⚙ Settings");
-        // settings and log share the space below: one or the other, each scrollable (small screens like the DSPPA)
-        set.setOnClickListener(v -> showSettings(settingsScroll.getVisibility() != View.VISIBLE));
-        side.addView(set, topGap());
-        Button upd = Ui.button(this, "Check for app update");
-        upd.setOnClickListener(v -> {
-            PanelService sv = PanelService.instance;
-            if (sv == null) return;
-            upd.setText("Checking…");
-            sv.checkUpdate(() -> {
-                if (Updater.availableVersion.isEmpty()) { upd.setText("Up to date (" + version() + ")"); return; }
-                upd.setText("Install AJ Panel " + Updater.availableVersion);
-                upd.setOnClickListener(x -> { upd.setText("Downloading… then tap Install"); sv.installUpdate(); });
-            });
-        });
-        side.addView(upd, topGap());
-        settings = buildSettings();
-        settingsScroll = new ScrollView(this); settingsScroll.addView(settings);
-        side.addView(settingsScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        log = Ui.text(this, "", 11, 0xFF7F8A99, false); log.setSingleLine(false); log.setTypeface(android.graphics.Typeface.MONOSPACE);
-        logScroll = new ScrollView(this); logScroll.addView(log);
-        side.addView(logScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        showSettings(cfg.token().isEmpty());
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 2);
-        sl.setMarginStart(pad);
-        root.addView(side, sl);
+        root.addView(panes, top);
         setContentView(root);
+        // first time (not signed in yet): straight to Sign in
+        open(cfg.token().isEmpty() && cfg.haToken().isEmpty() ? ACCOUNT : (twoPane ? STATUS : -1));
     }
 
-    private View buildSettings() {
-        LinearLayout s = new LinearLayout(this);
-        s.setOrientation(LinearLayout.VERTICAL);
-        buildDashboardSettings(s);
-        s.addView(Ui.text(this, "Music", 20, Ui.ACCENT, true), topGap());
-        EditText host = field("Server (Music Assistant) IP", cfg.host());
-        EditText name = field("Panel name", cfg.name());
-        EditText u = field("Panel username (signs in to Music Assistant AND Home Assistant)", cfg.haUser());
-        EditText p = field("Password (not stored – the panel keeps only tokens)", ""); p.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText lat = field("Latency trim ms (+ = later)", String.valueOf(cfg.latencyMs())); lat.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        CheckBox opensl = check("Use OpenSL output (try if sound stutters)", "opensl".equals(cfg.engine()));
-        CheckBox ov = check("Show floating now-playing card", cfg.overlay());
-        CheckBox pl = check("Run built-in sync player", cfg.player());
-        CheckBox vb = check("Show song in the panel's own music player (Judian)", cfg.vendorBridge());
-        CheckBox sysVol = check("Volume = panel volume (buttons and app stay in sync)", cfg.systemVolume());
-        for (View v : new View[]{host, name, u, p, lat, opensl, ov, pl, vb, sysVol}) s.addView(v);
-        Button save = Ui.button(this, "Save & connect");
-        save.setOnClickListener(v -> {
-            int l = 0; try { l = Integer.parseInt(lat.getText().toString().trim()); } catch (Exception ignored) { }
-            cfg.edit().putString("host", host.getText().toString().trim()).putString("name", name.getText().toString().trim())
-                    .putInt("latency", l).putString("engine", opensl.isChecked() ? "opensl" : "oboe")
-                    .putBoolean("overlay", ov.isChecked()).putBoolean("player", pl.isChecked()).putBoolean("vendor_bridge", vb.isChecked()).putBoolean("system_volume", sysVol.isChecked()).apply();
-            String user = u.getText().toString().trim();
-            PanelService sv = PanelService.instance;
-            if (sv == null) { PanelService.start(this); return; }
-            if (!user.isEmpty() && p.getText().length() > 0) sv.login(user, p.getText().toString(), "both", () -> Toast.makeText(this, sv.loginResult, Toast.LENGTH_LONG).show());
-            else sv.reload();
-            p.setText("");
-        });
-        s.addView(save, topGap());
-        Button perm = Ui.button(this, "Allow floating card");
-        perm.setOnClickListener(v -> {
-            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))
-                try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
-                catch (Exception e) { Toast.makeText(this, "Use the deploy script (appops)", Toast.LENGTH_LONG).show(); }
-            else Toast.makeText(this, "Already allowed", Toast.LENGTH_SHORT).show();
-        });
-        s.addView(perm, topGap());
-        return s;
+    @Override public void onBackPressed() { goBack(); }
+    private void goBack() { if (!twoPane && section >= 0) open(-1); else finish(); }
+
+    /** -1 = the section list (single pane) */
+    private void open(int s) {
+        section = s;
+        statusMusic = null; logView = null;
+        body.removeAllViews();
+        for (int i = 0; i < rows.length; i++) rows[i].setBackground(i == s ? Ui.round(this, selColor(), 14) : null);
+        if (!twoPane) {
+            ((View) list.getParent()).setVisibility(s < 0 ? View.VISIBLE : View.GONE);
+            bodyScroll.setVisibility(s < 0 ? View.GONE : View.VISIBLE);
+        }
+        headerTitle.setText(s < 0 || twoPane ? Lang.s("settings") : Lang.tr(SECTIONS[s][0]));
+        if (s < 0) return;
+        if (twoPane) body.addView(Ui.text(this, Lang.tr(SECTIONS[s][0]), sp(22), Ui.TEXT, true), wrap());
+        switch (s) {
+            case STATUS: buildStatus(); break;
+            case ACCOUNT: buildAccount(); break;
+            case HOME: buildHome(); break;
+            case LOOK: buildLook(); break;
+            case SECURITY: buildPins(); break;
+            case MUSIC: buildMusic(); break;
+            case UPDATES: buildUpdates(); break;
+            case DIAG: buildDiag(); break;
+            default: break;
+        }
+        bodyScroll.scrollTo(0, 0);
+        refreshLive();
     }
 
-    /** smart-home dashboard: Home Assistant, look, language, owner name, room, screensaver, PINs */
-    private void buildDashboardSettings(LinearLayout s) {
-        s.addView(Ui.text(this, "Smart home dashboard", 20, Ui.ACCENT, true));
-        DashHub hub = PanelService.instance == null ? null : PanelService.instance.hub;
+    private int selColor() { return (Ui.ACCENT & 0x00FFFFFF) | 0x33000000; }
+
+    private TextView sectionRow(int i) {
+        TextView t = new TextView(this);
+        t.setText(Lang.tr(SECTIONS[i][0]));
+        t.setTextSize(sp(18)); t.setTextColor(Ui.TEXT); t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        t.setPaddingRelative(dp(16), 0, dp(12), 0);
+        if (!twoPane) t.setText(Lang.tr(SECTIONS[i][0]) + "   ›");
+        t.setOnClickListener(v -> open(i));
+        rows[i] = t;
+        t.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(Kit.compact ? 52 : 56)));
+        return t;
+    }
+
+    // ------------------------------------------------------------------ sections
+    private void buildStatus() {
+        LinearLayout c = card(null);
+        statusMusic = info(c, Lang.tr("Music"));
+        statusHa = info(c, "Home Assistant");
+        statusSync = info(c, Lang.tr("Sync player"));
+        statusUser = info(c, Lang.tr("Signed in as"));
+        statusServer = info(c, Lang.tr("Music server"));
+        statusId = info(c, Lang.tr("Player id"));
+        note("Something wrong? Sign in again under “Sign in”, or open Diagnostics and send the log to your installer.");
+    }
+
+    private void buildAccount() {
+        DashHub hub = hub();
         String haState = hub == null || hub.ha == null ? "not set" : hub.ha.connected ? "connected" : hub.ha.status;
-        TextView st = Ui.text(this, "Home Assistant: " + haState + (cfg.haUser().isEmpty() ? "" : " · signed in as " + cfg.haUser()), 15, Ui.SUB, false); st.setSingleLine(false);
-        s.addView(st);
-        // sign in with this panel's HA user (also Music Assistant) – the normal way; the token field below is for experts
-        EditText su = field("Panel username in Home Assistant (e.g. panel-majlis)", cfg.haUser());
-        EditText sp = field("Password (not stored – the panel keeps only a token)", "");
-        sp.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        s.addView(su); s.addView(sp);
-        Button signIn = Ui.button(this, "Sign in (Home Assistant + Music Assistant)");
+        LinearLayout c = card("One panel user signs in to Home Assistant AND Music Assistant (e.g. panel-majlis). The password is not stored – the panel keeps only its own tokens.");
+        TextView st = small(c, "Home Assistant: " + haState + (cfg.haUser().isEmpty() ? "" : " · signed in as " + cfg.haUser()));
+        EditText su = field(c, "Username", cfg.haUser(), "panel-majlis", false);
+        EditText sp = field(c, "Password", "", "", true);
+        Button signIn = primary(c, "Sign in");
         signIn.setOnClickListener(v -> {
             PanelService sv = PanelService.instance;
             String user = su.getText().toString().trim(), pw = sp.getText().toString();
             if (sv == null || user.isEmpty() || pw.isEmpty()) { Toast.makeText(this, "Type username and password", Toast.LENGTH_SHORT).show(); return; }
-            signIn.setText("Signing in…");
-            sv.login(user, pw, "both", () -> { signIn.setText("Sign in (Home Assistant + Music Assistant)"); st.setText(sv.loginResult); Toast.makeText(this, sv.loginResult, Toast.LENGTH_LONG).show(); });
+            signIn.setText("Signing in…"); signIn.setEnabled(false);
+            sv.login(user, pw, "both", () -> {
+                signIn.setText("Sign in"); signIn.setEnabled(true);
+                st.setText(sv.loginResult);
+                Toast.makeText(this, sv.loginResult, Toast.LENGTH_LONG).show();
+            });
             sp.setText("");
         });
-        s.addView(signIn, topGap());
-        EditText haUrl = field("Home Assistant address (empty = http://" + cfg.host() + ":8123)", cfg.haUrlRaw());
-        EditText haTok = field(cfg.haToken().isEmpty() ? "Advanced: paste a Home Assistant token instead of signing in" : "Home Assistant token: saved (paste a new one to replace)", "");
-        haTok.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        String[] looks = {"auto", "graphite", "pearl"}, lookNames = {"Auto (pearl by day, graphite at night)", "Graphite (dark)", "Pearl (light)"};
-        final int[] look = {Math.max(0, java.util.Arrays.asList(looks).indexOf(cfg.look()))};
-        Button lookB = Ui.button(this, "Look: " + lookNames[look[0]]);
-        lookB.setOnClickListener(v -> { look[0] = (look[0] + 1) % 3; lookB.setText("Look: " + lookNames[look[0]]); });
-        final boolean[] ar = {"ar".equals(cfg.lang())};
-        Button langB = Ui.button(this, ar[0] ? "Language: العربية" : "Language: English");
-        langB.setOnClickListener(v -> { ar[0] = !ar[0]; langB.setText(ar[0] ? "Language: العربية" : "Language: English"); });
+    }
+
+    private void buildHome() {
+        DashHub hub = hub();
+        LinearLayout c = card(null);
+        EditText haUrl = field(c, "Home Assistant address", cfg.haUrlRaw(), "empty = http://" + cfg.host() + ":8123", false);
+        EditText haTok = field(c, "Advanced: Home Assistant token", "", cfg.haToken().isEmpty() ? "paste a token instead of signing in" : "saved – paste a new one to replace", true);
         // this panel's room: HA areas (auto = matched by panel name)
         java.util.List<String[]> areas = new java.util.ArrayList<>();
         areas.add(new String[]{"", "Auto (matched by panel name)"});
@@ -209,22 +207,10 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         final int[] area = {0};
         String curArea = cfg.panelData().optString("area", "");
         for (int i = 0; i < areas.size(); i++) if (areas.get(i)[0].equals(curArea)) area[0] = i;
-        Button areaB = Ui.button(this, "This panel's room: " + areas.get(area[0])[1]);
-        areaB.setOnClickListener(v -> { area[0] = (area[0] + 1) % areas.size(); areaB.setText("This panel's room: " + areas.get(area[0])[1]); });
-        EditText ownEn = field("Owner name (English), e.g. Al Rashid Residence", cfg.ownerEn());
-        EditText ownAr = field("Owner name (Arabic)", cfg.ownerAr());
-        CheckBox ownShow = check("Show the owner name on this panel", cfg.ownerShow());
-        EditText saver = field("Screensaver after minutes (0 = never)", String.valueOf(cfg.saverMin())); saver.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText pinO = field(cfg.hasPin(Cfg.OWNER) ? "Owner PIN: set (type a new one to change, 0 = remove)" : "Owner PIN (protects settings + unlocking)", "");
-        pinO.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        EditText pinI = field(cfg.hasPin(Cfg.INSTALLER) ? "Installer PIN: set (change it from the AJ Installer)" : "Installer PIN (opens everything)", "");
-        pinI.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        pinI.setEnabled(!cfg.hasPin(Cfg.INSTALLER));
-        CheckBox dashOn = check("Use the dashboard as AJ Panel's start screen", cfg.dashboard());
-        for (View v : new View[]{haUrl, haTok}) s.addView(v);
-        for (Button b : new Button[]{lookB, langB, areaB}) s.addView(b, topGap());
-        for (View v : new View[]{ownEn, ownAr, ownShow, saver, pinO, pinI, dashOn}) s.addView(v);
-        Button save = Ui.button(this, "Save dashboard settings");
+        Button areaB = choice(c, "This panel's room", areas.get(area[0])[1]);
+        areaB.setOnClickListener(v -> { area[0] = (area[0] + 1) % areas.size(); setChoice(areaB, "This panel's room", areas.get(area[0])[1]); });
+        Switch dashOn = toggle(c, "Dashboard is AJ Panel's start screen", cfg.dashboard());
+        Button save = primary(c, "Save");
         save.setOnClickListener(v -> {
             android.content.SharedPreferences.Editor e = cfg.edit();
             e.putString("ha_url", haUrl.getText().toString().trim());
@@ -233,60 +219,222 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             e.putBoolean("dashboard", dashOn.isChecked());
             e.commit();
             haTok.setText("");
+            java.util.Map<String, String> m = new java.util.HashMap<>();
+            m.put("area", areas.get(area[0])[0]);
+            saveDash(m);
+        });
+    }
+
+    private void buildLook() {
+        LinearLayout c = card(null);
+        String[] looks = {"auto", "graphite", "pearl"}, lookNames = {"Auto (pearl by day, graphite at night)", "Graphite (dark)", "Pearl (light)"};
+        final int[] look = {Math.max(0, java.util.Arrays.asList(looks).indexOf(cfg.look()))};
+        Button lookB = choice(c, "Look", lookNames[look[0]]);
+        lookB.setOnClickListener(v -> { look[0] = (look[0] + 1) % 3; setChoice(lookB, "Look", lookNames[look[0]]); });
+        final boolean[] ar = {"ar".equals(cfg.lang())};
+        Button langB = choice(c, "Language", ar[0] ? "العربية" : "English");
+        langB.setOnClickListener(v -> { ar[0] = !ar[0]; setChoice(langB, "Language", ar[0] ? "العربية" : "English"); });
+        EditText ownEn = field(c, "Owner name (English)", cfg.ownerEn(), "e.g. Al Rashid Residence", false);
+        EditText ownAr = field(c, "Owner name (Arabic)", cfg.ownerAr(), "", false);
+        Switch ownShow = toggle(c, "Show the owner name on this panel", cfg.ownerShow());
+        EditText saver = field(c, "Screensaver after (minutes, 0 = never)", String.valueOf(cfg.saverMin()), "", false);
+        saver.setInputType(InputType.TYPE_CLASS_NUMBER);
+        Button save = primary(c, "Save");
+        save.setOnClickListener(v -> {
+            java.util.Map<String, String> m = new java.util.HashMap<>();
+            m.put("look", looks[look[0]]); m.put("lang", ar[0] ? "ar" : "en");
+            m.put("owner_en", ownEn.getText().toString()); m.put("owner_ar", ownAr.getText().toString());
+            m.put("owner_show", String.valueOf(ownShow.isChecked())); m.put("saver_min", saver.getText().toString());
+            saveDash(m);
+            if (!looks[look[0]].equals(cfg.look()) || ar[0] != "ar".equals(cfg.lang())) recreate();
+        });
+    }
+
+    private void buildPins() {
+        LinearLayout c = card("Owner PIN protects settings and unlocking. The installer PIN opens everything and is changed from the AJ Installer.");
+        EditText pinO = field(c, "Owner PIN", "", cfg.hasPin(Cfg.OWNER) ? "set – type a new one, 0 = remove" : "at least 4 digits", true);
+        pinO.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        EditText pinI = field(c, "Installer PIN", "", cfg.hasPin(Cfg.INSTALLER) ? "set (change it from the AJ Installer)" : "at least 4 digits", true);
+        pinI.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        pinI.setEnabled(!cfg.hasPin(Cfg.INSTALLER));
+        Button save = primary(c, "Save PINs");
+        save.setOnClickListener(v -> {
             String po = pinO.getText().toString().trim(), pi = pinI.getText().toString().trim();
             if (po.equals("0")) cfg.setPin(Cfg.OWNER, ""); else if (po.length() >= 4) cfg.setPin(Cfg.OWNER, po);
             if (pi.length() >= 4 && !cfg.hasPin(Cfg.INSTALLER)) cfg.setPin(Cfg.INSTALLER, pi);
             pinO.setText(""); pinI.setText("");
-            java.util.Map<String, String> m = new java.util.HashMap<>();
-            m.put("look", looks[look[0]]); m.put("lang", ar[0] ? "ar" : "en"); m.put("area", areas.get(area[0])[0]);
-            m.put("owner_en", ownEn.getText().toString()); m.put("owner_ar", ownAr.getText().toString());
-            m.put("owner_show", String.valueOf(ownShow.isChecked())); m.put("saver_min", saver.getText().toString());
-            PanelService sv = PanelService.instance;
-            PanelHttp.dashSettings(sv, cfg, m);
-            if (sv != null) sv.reload(); else PanelService.start(this);
-            Toast.makeText(this, (po.length() > 0 && po.length() < 4 && !po.equals("0")) ? "Saved (PIN needs at least 4 digits)" : "Saved", Toast.LENGTH_LONG).show();
+            boolean bad = (po.length() > 0 && po.length() < 4 && !po.equals("0")) || (pi.length() > 0 && pi.length() < 4);
+            Toast.makeText(this, bad ? "A PIN needs at least 4 digits" : "Saved", Toast.LENGTH_LONG).show();
+            open(SECURITY);
         });
-        s.addView(save, topGap());
     }
 
-    private EditText field(String hint, String v) {
-        EditText e = new EditText(this); e.setHint(hint); e.setText(v); e.setTextColor(Ui.TEXT); e.setHintTextColor(Ui.SUB);
-        e.setSingleLine(true); e.setTextSize(17); return e;
+    private void buildMusic() {
+        LinearLayout c = card(null);
+        EditText host = field(c, "Music server (Music Assistant) address", cfg.host(), "192.168.8.5", false);
+        EditText name = field(c, "Panel name", cfg.name(), "", false);
+        EditText lat = field(c, "Latency trim (ms, + = later)", String.valueOf(cfg.latencyMs()), "0", false);
+        lat.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        Switch pl = toggle(c, "Run built-in sync player", cfg.player());
+        Switch sysVol = toggle(c, "Volume = panel volume (buttons and app stay in sync)", cfg.systemVolume());
+        Switch opensl = toggle(c, "Use OpenSL output (try if sound stutters)", "opensl".equals(cfg.engine()));
+        Switch ov = toggle(c, "Floating now-playing card over other apps", cfg.overlay());
+        Switch vb = toggle(c, "Show the song in the panel's own music player (Judian)", cfg.vendorBridge());
+        Button save = primary(c, "Save & connect");
+        save.setOnClickListener(v -> {
+            int l = 0; try { l = Integer.parseInt(lat.getText().toString().trim()); } catch (Exception ignored) { }
+            cfg.edit().putString("host", host.getText().toString().trim()).putString("name", name.getText().toString().trim())
+                    .putInt("latency", l).putString("engine", opensl.isChecked() ? "opensl" : "oboe")
+                    .putBoolean("overlay", ov.isChecked()).putBoolean("player", pl.isChecked()).putBoolean("vendor_bridge", vb.isChecked())
+                    .putBoolean("system_volume", sysVol.isChecked()).apply();
+            PanelService sv = PanelService.instance;
+            if (sv == null) PanelService.start(this); else sv.reload();
+            Toast.makeText(this, "Saved – connecting", Toast.LENGTH_SHORT).show();
+        });
+        Button perm = plain(c, "Allow the floating card over other apps");
+        perm.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))
+                try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) { Toast.makeText(this, "Use the deploy script (appops)", Toast.LENGTH_LONG).show(); }
+            else Toast.makeText(this, "Already allowed", Toast.LENGTH_SHORT).show();
+        });
     }
-    private CheckBox check(String t, boolean v) { CheckBox c = new CheckBox(this); c.setText(t); c.setTextColor(Ui.TEXT); c.setChecked(v); return c; }
-    private LinearLayout.LayoutParams fill() { return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); }
-    private LinearLayout.LayoutParams topGap() { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 56)); l.topMargin = Ui.dp(this, 10); return l; }
+
+    private void buildUpdates() {
+        LinearLayout c = card(null);
+        small(c, "Installed: AJ Panel " + version());
+        Button upd = primary(c, "Check for update");
+        upd.setOnClickListener(v -> {
+            PanelService sv = PanelService.instance;
+            if (sv == null) return;
+            upd.setText("Checking…");
+            sv.checkUpdate(() -> {
+                if (Updater.availableVersion.isEmpty()) { upd.setText("Up to date (" + version() + ")"); return; }
+                upd.setText("Install AJ Panel " + Updater.availableVersion);
+                upd.setOnClickListener(x -> { upd.setText("Downloading… then tap Install"); sv.installUpdate(); });
+            });
+        });
+    }
+
+    private void buildDiag() {
+        LinearLayout c = card("The newest lines are at the bottom. Your installer can also collect this with aj_tools.");
+        logView = Ui.text(this, "", Kit.compact ? 10 : 11, Ui.SUB, false);
+        logView.setSingleLine(false); logView.setTypeface(Typeface.MONOSPACE); logView.setTextIsSelectable(true);
+        c.addView(logView, wrap());
+        Button refresh = plain(c, "Refresh");
+        refresh.setOnClickListener(v -> refreshLive());
+    }
+
+    private void saveDash(java.util.Map<String, String> m) {
+        PanelService sv = PanelService.instance;
+        PanelHttp.dashSettings(sv, cfg, m);
+        if (sv != null) sv.reload(); else PanelService.start(this);
+        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------------ widgets
+    private LinearLayout.LayoutParams wrap() { return new LinearLayout.LayoutParams(-1, -2); }
+
+    /** a rounded card in the body; optional explanation on top */
+    private LinearLayout card(String explain) {
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(Ui.round(this, Ui.CARD, 18));
+        int p = dp(Kit.compact ? 14 : 20);
+        c.setPadding(p, p, p, p);
+        if (explain != null) { TextView t = small(c, explain); t.setPadding(0, 0, 0, dp(6)); }
+        LinearLayout.LayoutParams l = wrap(); l.topMargin = dp(12);
+        body.addView(c, l);
+        return c;
+    }
+    private void note(String s) {
+        TextView t = Ui.text(this, s, sp(14), Ui.SUB, false); t.setSingleLine(false);
+        LinearLayout.LayoutParams l = wrap(); l.topMargin = dp(12);
+        body.addView(t, l);
+    }
+    private TextView small(LinearLayout c, String s) {
+        TextView t = Ui.text(this, s, sp(14), Ui.SUB, false); t.setSingleLine(false);
+        c.addView(t, wrap());
+        return t;
+    }
+    /** "label …… value" row; returns the value view */
+    private TextView info(LinearLayout c, String label) {
+        LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(0, dp(6), 0, dp(6));
+        r.addView(Ui.text(this, label, sp(13), Ui.SUB, false));
+        TextView v = Ui.text(this, "…", sp(17), Ui.TEXT, false); v.setSingleLine(false); v.setMaxLines(3);
+        r.addView(v);
+        c.addView(r, wrap());
+        return v;
+    }
+    private EditText field(LinearLayout c, String label, String value, String hint, boolean secret) {
+        TextView l = Ui.text(this, label, sp(13), Ui.SUB, false);
+        l.setPadding(0, dp(10), 0, dp(4));
+        c.addView(l, wrap());
+        EditText e = new EditText(this);
+        e.setText(value); e.setHint(hint); e.setTextColor(Ui.TEXT); e.setHintTextColor(Ui.SUB);
+        e.setSingleLine(true); e.setTextSize(sp(17));
+        e.setBackground(Ui.round(this, Ui.BUTTON, 12));
+        e.setPadding(dp(14), 0, dp(14), 0);
+        if (secret) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        c.addView(e, new LinearLayout.LayoutParams(-1, dp(48)));
+        return e;
+    }
+    private Switch toggle(LinearLayout c, String label, boolean on) {
+        Switch s = new Switch(this);
+        s.setText(label); s.setTextColor(Ui.TEXT); s.setTextSize(sp(16)); s.setChecked(on);
+        s.setPadding(0, dp(8), 0, dp(8));
+        c.addView(s, wrap());
+        return s;
+    }
+    /** a row that cycles through options: "Label  –  value ›" */
+    private Button choice(LinearLayout c, String label, String value) {
+        Button b = Ui.button(this, "");
+        b.setTextSize(sp(16)); b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        setChoice(b, label, value);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, dp(52)); l.topMargin = dp(10);
+        c.addView(b, l);
+        return b;
+    }
+    private void setChoice(Button b, String label, String value) { b.setText(label + ":  " + value + "   ›"); }
+    private Button primary(LinearLayout c, String text) {
+        Button b = Ui.button(this, text);
+        b.setTextSize(sp(17)); b.setTextColor(0xFFFFFFFF); b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(Ui.round(this, Ui.ACCENT, 14));
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, dp(52)); l.topMargin = dp(16);
+        c.addView(b, l);
+        return b;
+    }
+    private Button plain(LinearLayout c, String text) {
+        Button b = Ui.button(this, text);
+        b.setTextSize(sp(16));
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, dp(52)); l.topMargin = dp(10);
+        c.addView(b, l);
+        return b;
+    }
+
+    private DashHub hub() { return PanelService.instance == null ? null : PanelService.instance.hub; }
     private String version() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
 
-    interface SvcAction { void run(PanelService s); }
-    private void svc(SvcAction a) { PanelService s = PanelService.instance; if (s != null) a.run(s); }
-
-    @Override protected void onResume() { super.onResume(); PanelService.addListener(this); }
+    // ------------------------------------------------------------------ live status
+    @Override protected void onResume() { super.onResume(); PanelService.addListener(this); refreshLive(); }
     @Override protected void onPause() { PanelService.removeListener(this); super.onPause(); }
 
-    @Override public void onUpdate(NowPlaying n, Bitmap a) {
-        runOnUiThread(() -> {
+    @Override public void onUpdate(NowPlaying n, Bitmap a) { last = n; runOnUiThread(this::refreshLive); }
+
+    private void refreshLive() {
+        if (statusMusic != null) {
             PanelService s = PanelService.instance;
-            boolean act = n.active();
-            title.setText(act ? n.title : "Nothing playing");
-            sub.setText(act ? PanelService.subtitle(n) : (n.groupName.isEmpty() ? "" : "in " + n.groupName + " (" + n.groupSize + ")"));
-            String who = n.user.isEmpty() ? (n.source.isEmpty() ? "" : "▶ via " + n.source) : "▶ played by " + n.user + (n.source.isEmpty() ? "" : " (" + n.source + ")");
-            user.setText(act ? who : "");
-            time.setText(act && n.duration > 0 ? Ui.fmt(n.elapsed) + " / " + Ui.fmt(n.duration) : "");
-            art.setImageBitmap(act ? a : null);
-            pauseHere.setText(n.muted ? "▶ Resume here" : "⏸ Pause here");
-            leave.setVisibility(n.groupName.isEmpty() ? View.GONE : View.VISIBLE);
-            playPause.setText("playing".equals(n.state) ? "⏸" : "▶");
-            if (!touchingVol && n.volume >= 0) vol.setProgress(n.volume);
-            StringBuilder st = new StringBuilder();
-            st.append(s != null ? s.statusLine(n) : "service not running").append('\n');
-            st.append("Player id: ").append(cfg.maPlayerId()).append('\n');
-            if (s != null && s.snap != null)
-                st.append("Sync player: ").append(cfg.player() ? (s.snap.connected ? "connected" : "connecting…") : "off")
-                  .append(s.snap.restarts > 0 ? " · restarts " + s.snap.restarts : "").append('\n');
-            st.append("Server: ").append(cfg.host());
-            status.setText(st.toString());
-            log.setText(Log.dump());
-        });
+            NowPlaying n = last;
+            statusMusic.setText(s == null ? "service not running" : n == null ? "starting…" : s.statusLine(n));
+            DashHub hub = hub();
+            statusHa.setText(hub == null || hub.ha == null ? "not set up – Sign in" : hub.ha.connected ? "connected" : hub.ha.status);
+            statusSync.setText(!cfg.player() ? "off" : s == null || s.snap == null ? "…" : (s.snap.connected ? "connected" : "connecting…")
+                    + (s.snap.restarts > 0 ? " · restarts " + s.snap.restarts : ""));
+            statusUser.setText(cfg.haUser().isEmpty() ? "not signed in" : cfg.haUser());
+            statusServer.setText(cfg.host());
+            statusId.setText(cfg.maPlayerId());
+        }
+        if (logView != null) logView.setText(Log.dump());
     }
 }

@@ -142,6 +142,14 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## N. Settings (AJ Panel 0.13.2)
+- Header: ‹ back · Settings · "AJ Panel <version>". Sections: **Status** (Music, Home Assistant, sync player, signed in as, music
+  server, player id – live) · **Sign in** · **Home Assistant** (address, advanced token, this panel's room, dashboard as start
+  screen) · **Look & screen** (look, language, owner name EN/AR + show, screensaver) · **PINs** · **Music** (server, panel name,
+  latency, sync player, panel volume, OpenSL, floating card, Judian song, overlay permission) · **Updates** · **Diagnostics** (log).
+- Wide screens: section list left (selected = accent tint), section right. 4" / narrow: list first, tap opens the section, ‹ back.
+- Labels above every field, switches, one Save button per section (accent). Not signed in → opens on Sign in.
+
 ## M. YouTube (AJ Panel 0.13, C16)
 - Share target **"Play in my rooms"** (YouTube app → Share): plays the link where this room plays now, toast, Playing screen.
 - Music search: a pasted YouTube link plays right away. **▶ YouTube** pill after the tabs (only when the panel has the

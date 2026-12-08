@@ -201,6 +201,17 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-038
+**BUG-040 – a real Settings screen**
+- `SettingsActivity` rebuilt: header (‹ back, "Settings", version), sections Status · Sign in · Home Assistant · Look & screen · PINs ·
+  Music · Updates · Diagnostics. Wide panels: list on the left, the section on the right; 4" and other narrow screens: the list,
+  tap = the section full screen, ‹ = back to the list.
+- No player on this screen any more (that is the Music screen). Status = Music, Home Assistant, sync player, signed-in user, server,
+  player id (live). The log only under Diagnostics.
+- Every field has its label above it (before: only a hint that vanished once filled), switches instead of check boxes, one
+  "Sign in" (the second username/password under Music is gone), a Save per section. Not signed in yet → opens on Sign in.
+- Same settings and actions as before; panel look (graphite/pearl), Arabic section names, right-to-left.
+
 ## FIX-037
 **BUG-039 – splash, weather box, wide panels, weather sheet**
 - Splash: welcome, owner and "AJ NETWORK SOLUTIONS" lines are centred (`setGravity(CENTER_HORIZONTAL)`), also in Arabic.

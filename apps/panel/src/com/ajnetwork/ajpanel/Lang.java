@@ -287,6 +287,16 @@ public final class Lang {
         r("This panel runs Android ", "هذه الشاشة تعمل بنظام أندرويد ");
         r("What works on this panel, in sync in every room:\n", "ما يعمل على هذه الشاشة بتزامن في كل غرفة:\n");
         r("My playlists", "قوائمي");
+        r("Status", "الحالة");
+        r("Sign in", "تسجيل الدخول");
+        r("Look & screen", "المظهر والشاشة");
+        r("PINs", "الرموز السرية");
+        r("Updates", "التحديثات");
+        r("Diagnostics", "التشخيص");
+        r("Sync player", "مشغل المزامنة");
+        r("Signed in as", "مسجل باسم");
+        r("Music server", "خادم الموسيقى");
+        r("Player id", "معرف المشغل");
         r("Only YouTube links can be played in the rooms", "يمكن تشغيل روابط يوتيوب فقط في الغرف");
         r("In YouTube: Share → Play in my rooms", "في يوتيوب: مشاركة ← تشغيل في غرفي");
         r("Add to playlist", "إضافة إلى قائمة");
