@@ -58,6 +58,11 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-08 (integration check)
+- **AJ Panel 0.13.4 – crash reason for AJ Netweb (BUG-043/FIX-041, C1).** `/api/info` adds `crash_info` (first 200 characters of the
+  last crash, tokens blanked) next to the `crashed` flag, so platform alerts say why. INTEGRATION: C1 field, Ports row 8094 (AJ Music
+  Assistant add-on page, ingress), open item O18 for the agent whitelist.
+
 ### 2026-12-08 (later)
 - **AJ Panel 0.13.3 – Home Assistant on port 80 (BUG-041/FIX-039).** The lab Pi was re-installed; Home Assistant OS
   installed since 2026.8 listens on port 80 instead of 8123, so panels (default address `<Pi>:8123`) lost Home

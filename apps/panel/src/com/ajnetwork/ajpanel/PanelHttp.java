@@ -296,6 +296,7 @@ public class PanelHttp {
                 .put("status", n == null ? "starting" : svc.statusLine(n))
                 .put("volume", n == null ? -1 : n.volume).put("sdk", Build.VERSION.SDK_INT)
                 .put("crashed", !Log.lastCrash().isEmpty())
+                .put("crash_info", crashInfo())
                 .put("update_available", Updater.availableVersion)
                 .put("silent_update", Updater.silent(svc))
                 .put("silent_via", AdminReceiver.owner(svc) ? "device owner" : LocalAdb.ok(svc) ? "local adb" : "").put("adb_pair", LocalAdb.state)
@@ -359,4 +360,18 @@ public class PanelHttp {
     }
 
     private String install(InputStream in, long len, String what) { return Updater.install(svc, in, len, what); }
+
+    /**
+     * Why the panel last crashed, for AJ Netweb alerts (C1 since 0.13.4): the first 200 characters of the saved crash
+     * (time, thread, exception, first stack line) on one line; "" = no crash. Things that look like tokens are blanked.
+     */
+    static String crashInfo() {
+        String c = Log.lastCrash();
+        if (c.isEmpty()) return "";
+        c = c.replaceAll("(?i)(authorization[\"'=: ]+)(bearer\\s+)?[^\\s\"'&,]+", "$1***")
+             .replaceAll("(?i)(bearer\\s+)[^\\s\"'&,*]+", "$1***")
+             .replaceAll("(?i)((?:token|password)[\"'=: ]+)[^\\s\"'&,]+", "$1***")
+             .trim().replaceAll("\\s*\\n\\s*", " | ");
+        return c.length() > 200 ? c.substring(0, 200) : c;
+    }
 }

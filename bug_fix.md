@@ -201,6 +201,13 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-041
+**BUG-043 – crash reason for AJ Netweb (C1)**
+- `/api/info` keeps `crashed` (true/false, additive rule) and adds `crash_info`: the first 200 characters of the saved crash
+  (time, thread, exception, first stack line) on one line, "" when there was none. Anything after `Authorization`, `Bearer`,
+  `token` or `password` is blanked (`***`) first.
+- Other side: the AJ Netweb agent whitelists `crash_info` (INTEGRATION.md O18).
+
 ## FIX-040
 **BUG-042 – microphone asked before the call starts**
 - `CallActivity`: an outgoing call waits for Android's answer to the microphone question, then connects (without the
