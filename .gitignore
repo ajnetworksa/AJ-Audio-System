@@ -63,3 +63,4 @@ tools/debloat/
 # radio firmware images (third-party, downloaded per test)
 *.gbl
 *.ebl
+*.apk
