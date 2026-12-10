@@ -64,6 +64,9 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
    Check alignment (icons centred in their buttons, text not cut off, nothing overlapping), touch targets ≥ 44 dp, and that
    the screen still works with no data (empty page text). Until that is done the change stays "FIX PENDING TEST" in bug.md /
    "to check on the panels" in progress.md, and the commit says what was checked. A UI that was only compiled is not finished.
+11. **Customer videos stay current.** Every change a customer sees or has to do (new/renamed screen, button, setting, step
+   on the panel, phone app or server) adds or updates its row in `customer-videos.md` in the same commit and marks videos
+   whose steps changed `RE-RECORD`. A customer-visible feature without its video row is not finished.
 
 ## 4. Key technical facts (learned the hard way)
 
