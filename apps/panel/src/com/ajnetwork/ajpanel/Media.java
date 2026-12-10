@@ -31,7 +31,18 @@ import static com.ajnetwork.ajpanel.Kit.*;
 public final class Media {
     private Media() { }
     /** a few threads shared by all stills (a grid of 12 cameras must not open 12 sockets at once) */
-    static final ExecutorService POOL = Executors.newFixedThreadPool(3, r -> { Thread t = new Thread(r, "cam"); t.setDaemon(true); return t; });
+    static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r, "cam"); t.setDaemon(true); return t; });
+    /** last picture per camera path (0.16): a page opened again shows it at once instead of an empty card */
+    private static final java.util.LinkedHashMap<String, Bitmap> LAST = new java.util.LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Bitmap> e) { return size() > 24; }
+    };
+    static synchronized Bitmap last(String key) { Bitmap b = LAST.get(key); return b == null || b.isRecycled() ? null : b; }
+    static synchronized void keep(String key, Bitmap b) { if (key != null && b != null) LAST.put(key, b); }
+    /** HA resizes camera pictures itself when asked (?width=): a 4 MP snapshot becomes ~30 kB – much faster on the panels */
+    static String sized(String path, int w) {
+        if (path == null || !path.startsWith("/api/camera_proxy/") || path.contains("width=") || w <= 0) return path;
+        return path + (path.contains("?") ? "&" : "?") + "width=" + Math.min(1280, Math.max(160, w));
+    }
 
     public interface Source { Ha ha(); }
 
@@ -80,7 +91,11 @@ public final class Media {
         public Still radius(float r) { radius = r; return this; }
         public void path(String p) { if (p != null && !p.equals(path)) { path = p; load(); } }
 
-        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); attached = true; load(); }
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow(); attached = true;
+            if (bm == null && path != null) { Bitmap c = last(path); if (c != null) bm = c; }
+            load();
+        }
         @Override protected void onDetachedFromWindow() { attached = false; removeCallbacks(tick); super.onDetachedFromWindow(); }
 
         private void load() {
@@ -90,11 +105,12 @@ public final class Media {
             final String pth = path; final int w = Math.max(getWidth(), u(320));
             POOL.execute(() -> {
                 Ha ha = src.ha();
-                byte[] b = fetcher != null ? fetcher.get() : ha == null ? null : ha.getBytes(pth, 8000);
+                byte[] b = fetcher != null ? fetcher.get() : ha == null ? null : ha.getBytes(sized(pth, w), 8000);
                 Bitmap n = decode(b, w);
+                keep(pth, n);
                 post(() -> {
                     loading = false;
-                    if (n != null) { Bitmap old = bm; bm = n; failed = false; if (old != null && old != n) old.recycle(); }
+                    if (n != null) { bm = n; failed = false; }   // old one may still be in LAST / another card: let GC free it
                     else failed = bm == null;
                     invalidate();
                     if (attached && everyMs > 0 && isShown()) postDelayed(tick, everyMs);
@@ -148,6 +164,7 @@ public final class Media {
         @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
 
         void start() {
+            if (bm == null) { Bitmap c = last("/api/camera_proxy/" + camera); if (c != null) bm = c; }
             if (run) return;
             run = true;
             th = new Thread(this::loop, "mjpeg"); th.setDaemon(true); th.start();
@@ -170,7 +187,7 @@ public final class Media {
                     if (!run) break;
                     error = e.getMessage() == null ? "stream" : e.getMessage();
                     // stream not possible (old HA / camera without stream): stills once a second
-                    byte[] b = ha == null ? null : ha.getBytes("/api/camera_proxy/" + camera, 6000);
+                    byte[] b = ha == null ? null : ha.getBytes(sized("/api/camera_proxy/" + camera, getWidth()), 6000);
                     Bitmap n = decode(b, getWidth());
                     if (n != null) show(n);
                     if (++fails > 3) sleep(1000); else sleep(400);
@@ -178,27 +195,46 @@ public final class Media {
             }
         }
 
+        /** reads the multipart stream in chunks, cuts JPEGs at SOI/EOI; only the newest frame is decoded (no backlog) */
         private void frames(InputStream in) throws IOException {
             ByteArrayOutputStream f = new ByteArrayOutputStream(200_000);
-            int prev = -1, b; boolean inJpeg = false;
-            while (run && (b = in.read()) != -1) {
-                if (!inJpeg) {
-                    if (prev == 0xFF && b == 0xD8) { inJpeg = true; f.reset(); f.write(0xFF); f.write(0xD8); }
-                } else {
-                    f.write(b);
-                    if (prev == 0xFF && b == 0xD9) {
-                        inJpeg = false;
-                        Bitmap n = decode(f.toByteArray(), getWidth());
-                        if (n != null) show(n);
+            byte[] buf = new byte[32768];
+            int prev = -1, n; boolean inJpeg = false;
+            while (run && (n = in.read(buf)) > 0) {
+                int start = inJpeg ? 0 : -1;
+                for (int i = 0; i < n; i++) {
+                    int b = buf[i] & 0xFF;
+                    if (!inJpeg) {
+                        if (prev == 0xFF && b == 0xD8) { inJpeg = true; f.reset(); f.write(0xFF); start = i; }
+                    } else if (prev == 0xFF && b == 0xD9) {
+                        f.write(buf, start, i - start + 1);
+                        inJpeg = false; start = -1;
+                        offer(f.toByteArray());
                         if (f.size() > 4 << 20) f = new ByteArrayOutputStream(200_000);
-                    } else if (f.size() > 6 << 20) { inJpeg = false; f.reset(); }   // not a JPEG stream
+                    }
+                    prev = b;
                 }
-                prev = b;
+                if (inJpeg && start >= 0) {
+                    f.write(buf, start, n - start);
+                    if (f.size() > 6 << 20) { inJpeg = false; f.reset(); }   // not a JPEG stream
+                }
             }
         }
-
+        private final java.util.concurrent.atomic.AtomicReference<byte[]> pending = new java.util.concurrent.atomic.AtomicReference<>();
+        private final java.util.concurrent.atomic.AtomicBoolean decoding = new java.util.concurrent.atomic.AtomicBoolean();
+        /** newest frame wins; one decode at a time on the camera pool */
+        private void offer(byte[] jpeg) {
+            pending.set(jpeg);
+            if (!decoding.compareAndSet(false, true)) return;
+            POOL.execute(() -> {
+                try {
+                    byte[] j;
+                    while (run && (j = pending.getAndSet(null)) != null) { Bitmap b = decode(j, getWidth()); if (b != null) { keep("/api/camera_proxy/" + camera, b); show(b); } }
+                } finally { decoding.set(false); if (pending.get() != null && run) offer(pending.get()); }
+            });
+        }
         private void show(Bitmap n) {
-            post(() -> { Bitmap old = bm; bm = n; error = ""; invalidate(); if (old != null && old != n) old.recycle(); });
+            post(() -> { bm = n; error = ""; invalidate(); });
         }
         private void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) { } }
 

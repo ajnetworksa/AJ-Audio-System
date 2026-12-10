@@ -87,6 +87,9 @@ public final class Lang {
         t("lights_on", "%d lights on", "%d أضواء مضاءة");
         t("light_on", "1 light on", "ضوء واحد مضاء");
         t("all_off", "All lights off", "كل الأضواء مطفأة");
+        t("k_color_light", "Colour light", "إضاءة ملونة");
+        t("colour", "COLOUR", "اللون");
+        t("white", "WHITE  ·  warm ↔ cool", "أبيض · دافئ ↔ بارد");
         t("edit", "Edit", "تعديل");
         t("panel_menu", "This panel", "هذه اللوحة");
         t("edit_home", "Edit Home", "تعديل الرئيسية");

@@ -142,6 +142,14 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## Q. Dimmer card, colour lights, cameras (AJ Panel 0.16.0)
+- **Dimmer card:** a vertical brightness bar at the end of the card – drag up/down (sent while dragging, every ~0.35 s), tap
+  the rest of the card = on/off. Start side: name, "Dimmer" / "Colour light", bulb in the light's colour with a glow, big %.
+  The bar fills with the light's colour (colour lights) or warm yellow.
+- **Light sheet (long press):** brightness as before; colour lights get a COLOUR rainbow bar + 8 quick colours; lights with
+  colour temperature get WHITE warm ↔ cool (kelvin range from the light).
+- **Cameras:** pictures load faster (resized by HA), last picture shown at once, live view without lag.
+
 ## P. Edit mode, Home cards, night security view (AJ Panel 0.15.0)
 - **≡ (header) → owner PIN →** sheet "This panel": **Edit Home** · **Hidden on this panel** · Settings, tip "long-press a tile or a room card".
 - **Edit Home:** "Energy card: On/Off" (the energy card is **off by default** now), HOME TILES list (▲ ▼ ✕ per tile),

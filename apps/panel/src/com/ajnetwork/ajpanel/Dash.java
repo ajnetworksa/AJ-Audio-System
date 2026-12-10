@@ -471,6 +471,16 @@ public class Dash {
             if ((t.kind.equals(LIGHT) || t.kind.equals(DIMMER)) && "on".equals(ha.stateOf(t.id))) n++;
         return n;
     }
+    /** light supports colour (hs / rgb / xy …) or colour temperature (HA supported_color_modes) */
+    public static boolean hasColor(JSONObject a) { return modes(a).matches(".*\\b(hs|rgb|rgbw|rgbww|xy)\\b.*"); }
+    public static boolean hasWhiteTemp(JSONObject a) { return modes(a).contains("color_temp"); }
+    private static String modes(JSONObject a) { JSONArray m = a.optJSONArray("supported_color_modes"); return m == null ? "" : m.toString().replace("\"", " ").replace(",", " "); }
+    /** the light's colour now (rgb_color), else warm white */
+    public static int lightColor(JSONObject a) {
+        JSONArray c = a.optJSONArray("rgb_color");
+        if (c != null && c.length() == 3) return 0xFF000000 | (c.optInt(0) << 16) | (c.optInt(1) << 8) | c.optInt(2);
+        return 0xFFFFC53D;
+    }
     /** room temperature: its temperature sensor, else what its AC / heater measures (0.15) */
     public static String roomTemp(Ha ha, Room r) {
         String v = firstValue(ha, r.temps);

@@ -123,6 +123,82 @@ public final class Tiles {
         }
         @Override void onLong() { host.detail(t); }
 
+        // ----- dimmer (0.16): vertical brightness bar at the end, drag it up/down; colour lights show their colour
+        private final RectF bar = new RectF();
+        private boolean barDrag; private int dragPct = -1; private long dragUntil, lastSend;
+        private int shownPct(JSONObject a, boolean on) {
+            if (barDrag || System.currentTimeMillis() < dragUntil) return dragPct;
+            return on ? Math.max(1, pct(a, "brightness", 255) < 0 ? 100 : pct(a, "brightness", 255)) : 0;
+        }
+        private void setDrag(float y, boolean done) {
+            float h = Math.max(1, bar.height());
+            dragPct = Math.round(Math.max(0, Math.min(1, (bar.bottom - y) / h)) * 100);
+            dragUntil = System.currentTimeMillis() + 4000;
+            long now = System.currentTimeMillis();
+            if (done || now - lastSend > 350) {
+                lastSend = now;
+                host.act(t, dragPct == 0 ? "off" : "brightness", Math.max(1, dragPct));
+                optimistic(dragPct > 0);
+            }
+            invalidate();
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (k.equals(Dash.DIMMER) && !Dash.unavailable(host.ha(), t)) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        if (bar.width() > 0 && e.getX() >= bar.left - uf(14) && e.getX() <= bar.right + uf(14)) {
+                            barDrag = true; getParent().requestDisallowInterceptTouchEvent(true); setDrag(e.getY(), false); return true;
+                        }
+                        break;
+                    case MotionEvent.ACTION_MOVE: if (barDrag) { setDrag(e.getY(), false); return true; } break;
+                    case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                        if (barDrag) { barDrag = false; setDrag(e.getY(), true); return true; }
+                        break;
+                    default:
+                }
+            }
+            return super.onTouchEvent(e);
+        }
+        private void drawDimmer(Canvas c, float W, float H, float pad, JSONObject a, boolean on, Skin.Tone tn) {
+            int b = shownPct(a, on);
+            boolean color = Dash.hasColor(a);
+            int lc = on || b > 0 ? Dash.lightColor(a) : (skin.dark ? 0xFF5A5E66 : 0xFFB8BEC7);
+            // bar at the end
+            float bw = Math.min(uf(56), W * 0.3f), bx = Kit.x(W, W - pad - bw, bw);
+            bar.set(bx, pad, bx + bw, H - pad);
+            p.setShader(null); p.setColor(tn.btn); c.drawRoundRect(bar, bw / 2, bw / 2, p);
+            if (b > 0) {
+                float fh = Math.max(bw, bar.height() * b / 100f);
+                r.set(bar.left, bar.bottom - fh, bar.right, bar.bottom);
+                int top = color ? lc : 0xFFFFE08A, bottom = color ? (lc & 0x00FFFFFF) | 0xCC000000 : 0xFFFFB547;
+                p.setShader(new LinearGradient(0, r.top, 0, r.bottom, top, bottom, Shader.TileMode.CLAMP));
+                c.save(); android.graphics.Path clip = new android.graphics.Path(); clip.addRoundRect(bar, bw / 2, bw / 2, android.graphics.Path.Direction.CW); c.clipPath(clip);
+                c.drawRect(r, p); c.restore(); p.setShader(null);
+                p.setColor(0xCCFFFFFF); float hy = Math.max(bar.top + uf(10), r.top + uf(10));
+                c.drawRoundRect(new RectF(bar.left + bw * 0.3f, hy - uf(2), bar.right - bw * 0.3f, hy + uf(2)), uf(2), uf(2), p);
+            }
+            float gd = bw * 0.42f;
+            Glyph.draw(c, Glyph.SUN, bar.left + (bw - gd) / 2, bar.bottom - gd - uf(10), gd, b > 30 ? 0xCC3A2A00 : tn.sub);
+            // start side: name, kind, bulb in its colour, big percentage
+            float textW = W - 2 * pad - bw - uf(12);
+            text(c, t.name, W, pad, pad + uf(15), name, textW);
+            text(c, Lang.s(color ? "k_color_light" : "k_dimmer"), W, pad, pad + uf(34), sub, textW);
+            float d = Math.min(uf(58), (H - pad - uf(46)) * 0.45f), x0 = Kit.x(W, pad, d), y0 = pad + uf(48);
+            if (on && d > uf(20)) {
+                p.setShader(new RadialGradient(x0 + d / 2, y0 + d / 2, d, (lc & 0x00FFFFFF) | 0x66000000, lc & 0x00FFFFFF, Shader.TileMode.CLAMP));
+                c.drawCircle(x0 + d / 2, y0 + d / 2, d, p); p.setShader(null);
+            }
+            if (d > uf(20)) {
+                p.setColor(on ? lc : tn.btn); c.drawCircle(x0 + d / 2, y0 + d / 2, d / 2, p);
+                Glyph.draw(c, Glyph.BULB, x0 + d * 0.22f, y0 + d * 0.22f, d * 0.56f, on ? 0xFF2A2000 : tn.sub);
+            }
+            String pc = b > 0 ? b + "%" : Lang.s("off");
+            big.setTextSize(uf(Kit.compact ? 30 : 40));
+            text(c, pc, W, pad, H - pad - uf(4), big, textW);
+            big.setTextSize(uf(52));
+            zone(0, 0, W - pad - bw - uf(16), H, "toggle", 0);   // start side tap = on/off
+        }
+
         @Override protected void onDraw(Canvas c) {
             Ha ha = host.ha();
             float W = getWidth(), H = getHeight(), pad = uf(18), rad = uf(26);
@@ -134,6 +210,7 @@ public final class Tiles {
             card(c, 0, 0, W, H, rad, tn.top, tn.bottom, g);
             zones.clear();
             name.setColor(tn.text); sub.setColor(tn.sub); value.setColor(tn.value); big.setColor(tn.text); state.setColor(tn.value);
+            if (k.equals(Dash.DIMMER) && !un) { drawDimmer(c, W, H, pad, a, on, tn); return; }
             float endW = uf(70);
             String subText = un ? Lang.s("unavailable") : subLine(a, st, on);
             // ----- end of the top row (value / switch / RUN)
@@ -638,6 +715,40 @@ public final class Tiles {
             name.setColor(skin.text);
             CharSequence t = android.text.TextUtils.ellipsize(label, name, W - uf(24), android.text.TextUtils.TruncateAt.END);
             c.drawText(t, 0, t.length(), (W - name.measureText(t, 0, t.length())) / 2, H - uf(22), name);
+        }
+    }
+
+    // =================================================================================== colour bar (0.16)
+    /** hue (rainbow) or white (warm → cool) bar; tap or drag picks; OnPick gets hue 0–360 or kelvin */
+    public static class ColorBar extends View {
+        public interface OnPick { void pick(double v, boolean done); }
+        private final boolean hue; private final int kMin, kMax; private final OnPick on;
+        private float mark = -1;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), m = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public ColorBar(Context c, boolean hue, int kMin, int kMax, OnPick on) {
+            super(c); this.hue = hue; this.kMin = kMin; this.kMax = kMax; this.on = on;
+            m.setStyle(Paint.Style.STROKE); m.setStrokeWidth(uf(4)); m.setColor(0xFFFFFFFF);
+        }
+        @Override protected void onDraw(Canvas c) {
+            float W = getWidth(), H = getHeight();
+            int[] cols = hue ? new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000}
+                    : new int[]{0xFFFFA64D, 0xFFFFD9A8, 0xFFFFF4E5, 0xFFDDEBFF, 0xFFB9D5FF};
+            if (rtl) { for (int i = 0; i < cols.length / 2; i++) { int t = cols[i]; cols[i] = cols[cols.length - 1 - i]; cols[cols.length - 1 - i] = t; } }
+            p.setShader(new LinearGradient(0, 0, W, 0, cols, null, Shader.TileMode.CLAMP));
+            c.drawRoundRect(new RectF(0, 0, W, H), H / 2, H / 2, p);
+            if (mark >= 0) c.drawCircle(mark, H / 2, H / 2 - uf(3), m);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            float W = Math.max(1, getWidth()), x = Math.max(0, Math.min(W, e.getX()));
+            float f = rtl ? 1 - x / W : x / W;
+            double v = hue ? f * 359 : kMin + f * (kMax - kMin);
+            mark = x; invalidate();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: getParent().requestDisallowInterceptTouchEvent(true); return true;
+                case MotionEvent.ACTION_MOVE: on.pick(v, false); return true;
+                case MotionEvent.ACTION_UP: on.pick(v, true); return true;
+                default: return true;
+            }
         }
     }
 

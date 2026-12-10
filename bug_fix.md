@@ -201,6 +201,14 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-043
+**BUG-045 – faster cameras**
+- Stills ask Home Assistant for a picture the size of the card (`/api/camera_proxy/<id>?width=<px>`, HA resizes) – tens of kB
+  instead of MBs; Cameras page refresh every 5 s (was 10 s); 4 download threads (was 3).
+- Last picture of each camera kept in memory (24): pages and the live view show it at once while the new one loads.
+- Live view: the MJPEG stream is read in 32 kB chunks, and only the newest frame is decoded (frames that arrive while one is
+  decoding are dropped) – no growing delay on the PX30 panels.
+
 ## FIX-042
 **BUG-044 – Settings back arrow**
 - The back button draws the dashboard's own arrow icon (`Glyph.BACK`, mirrored in Arabic) centred in a 46 dp round button

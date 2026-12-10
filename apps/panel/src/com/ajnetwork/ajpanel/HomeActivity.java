@@ -727,7 +727,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
 
     // =================================================================================== cameras (C12) + door station (C13)
     private View cameraCard(Dash.Tile c) {
-        Media.Still v = new Media.Still(this, this, "/api/camera_proxy/" + c.id, c.name, 10_000).liveDot(false);
+        Media.Still v = new Media.Still(this, this, "/api/camera_proxy/" + c.id, c.name, 5_000).liveDot(false);
         v.setOnClickListener(x -> openLive(c.id, c.name));
         return v;
     }
@@ -1041,6 +1041,26 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                     refresh = () -> f.set("on".equals(a.stateOf(t.id)) ? Math.max(1, Tiles.pct(a.attrs(t.id), "brightness", 255)) : 0);
                 }
                 card.addView(buttons(new String[]{Lang.s("on"), Lang.s("off")}, i -> act(t, i == 0 ? "on" : "off", 0)));
+                // colour lights (0.16): colour bar + quick colours; white lights: warm ↔ cool
+                if (Dash.hasColor(at)) {
+                    card.addView(label(Lang.s("colour")));
+                    card.addView(new Tiles.ColorBar(this, true, 0, 0, (v, done) -> { if (done) act(t, "hue", v); }), new LinearLayout.LayoutParams(-1, u(52)));
+                    int[] hues = {0, 30, 55, 120, 185, 230, 280, 320};
+                    LinearLayout sw = new LinearLayout(this); sw.setPadding(0, u(12), 0, 0);
+                    for (int h : hues) {
+                        View dot = new View(this);
+                        GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(android.graphics.Color.HSVToColor(new float[]{h, 1f, 1f})); dot.setBackground(g);
+                        dot.setClickable(true); Kit.pressable(dot); dot.setOnClickListener(v -> act(t, "hue", h));
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, u(40), 1); lp.setMargins(u(5), 0, u(5), 0);
+                        sw.addView(dot, lp);
+                    }
+                    card.addView(sw, new LinearLayout.LayoutParams(-1, -2));
+                }
+                if (Dash.hasWhiteTemp(at)) {
+                    int kMin = at.optInt("min_color_temp_kelvin", 2700), kMax = at.optInt("max_color_temp_kelvin", 6500);
+                    card.addView(label(Lang.s("white")));
+                    card.addView(new Tiles.ColorBar(this, false, kMin, kMax, (v, done) -> { if (done) act(t, "kelvin", v); }), new LinearLayout.LayoutParams(-1, u(52)));
+                }
                 break;
             }
             case Dash.COVER: {

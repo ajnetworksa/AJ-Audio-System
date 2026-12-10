@@ -58,6 +58,11 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-10 (evening)
+- **AJ Panel 0.16.0** – dimmer card redesigned with a vertical brightness bar (drag), colour lights show their colour; light
+  sheet gets colour (hue bar + quick colours) and white temperature; cameras faster (HA-resized stills, cached last picture,
+  live view decodes only the newest frame – BUG-045). JVM test passes, APK builds. **To check on the panels.**
+
 ### 2026-12-10 (later)
 - **AJ Panel 0.15.0 – edit mode on the panel**: ≡ → Edit Home (energy card on/off – now off by default –, Home tiles order /
   remove / add, automatic), Hidden on this panel (show again); long press tile → Edit (Home, hide, earlier/later on that page),

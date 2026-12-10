@@ -187,6 +187,9 @@ public class DashHub implements Ha.Listener {
             case "on": h.call(d, "turn_on", id, null); return;
             case "off": h.call(d, "turn_off", id, null); return;
             case "brightness": h.call("light", "turn_on", id, x.put("brightness_pct", (int) Math.round(v)).o); return;
+            // colour lights (0.16): hue 0–360 at full saturation, white by colour temperature in kelvin
+            case "hue": h.call("light", "turn_on", id, x.put("hs_color", new org.json.JSONArray().put(Math.round(v) % 360).put(100)).o); return;
+            case "kelvin": h.call("light", "turn_on", id, x.put("color_temp_kelvin", (int) Math.round(v)).o); return;
             case "percentage": h.call("fan", "set_percentage", id, x.put("percentage", (int) Math.round(v)).o); return;
             case "open": h.call(d, d.equals("valve") ? "open_valve" : "open_cover", id, null); return;
             case "close": h.call(d, d.equals("valve") ? "close_valve" : "close_cover", id, null); return;
