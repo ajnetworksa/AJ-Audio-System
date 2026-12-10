@@ -209,7 +209,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         GradientDrawable mb = new GradientDrawable(); mb.setColor(skin.chip); mb.setCornerRadius(uf(22)); menu.setBackground(mb);
         menu.addView(new Glyph.V(this, Glyph.MENU, skin.text), new FrameLayout.LayoutParams(u(22), u(22), Gravity.CENTER));
         menu.setContentDescription(Lang.s("settings"));
-        menu.setOnClickListener(v -> withPin(Cfg.OWNER, () -> startActivity(new Intent(this, SettingsActivity.class))));
+        menu.setOnClickListener(v -> withPin(Cfg.OWNER, this::panelMenu));
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(u(44), u(44)); mp.setMarginStart(u(12));
         hd.addView(menu, mp);
         return hd;
@@ -280,7 +280,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         StringBuilder b = new StringBuilder();
         int n = d.lightsOn(a, r);
         b.append(n == 0 ? Lang.s("all_off") : n == 1 ? Lang.s("light_on") : Lang.f("lights_on", n));
-        String t = Dash.firstValue(a, r.temps), hu = Dash.firstValue(a, r.hums);
+        String t = Dash.roomTemp(a, r), hu = Dash.firstValue(a, r.hums);
         if (!t.isEmpty()) try { b.append(" · ").append(Tiles.num(Double.parseDouble(t))).append("°"); } catch (Exception ignored) { }
         if (!hu.isEmpty()) try { b.append(" · ").append(Tiles.num(Double.parseDouble(hu))).append("%"); } catch (Exception ignored) { }
         return b.toString();
@@ -323,7 +323,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         clock = new Tiles.ClockCard(this, this).onWeather(() -> { if (d.weather != null) showWeather(d.weather); });
         boolean noHa = hub == null || hub.ha == null;
         Ha a = ha();
-        boolean hasEnergy = a.energyToday >= 0;
+        // energy card: off by default (0.15), the owner adds it in Edit Home
+        boolean hasEnergy = a.energyToday >= 0 && homeEnergy();
         if (Kit.compact) {
             LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
             col.addView(clock, new LinearLayout.LayoutParams(-1, u(150)));
@@ -441,7 +442,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         int cols = wide() ? 3 : 2;
         Flow f = new Flow(this, cols, rowH(180), Kit.compact ? 10 : 14);
         for (Dash.Room r : d.rooms) {
-            Tiles.RoomCard c = new Tiles.RoomCard(this, d, r, this, () -> { roomId = r.id; showPage(ROOM); });
+            Tiles.RoomCard c = new Tiles.RoomCard(this, d, r, this, () -> { roomId = r.id; showPage(ROOM); }).onEdit(() -> withPin(Cfg.OWNER, () -> editRoom(r)));
             roomCards.add(c);
             f.addView(c, new Flow.Span(1));
         }
@@ -939,6 +940,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (content == null) return;
         switch (what) {
             case Ha.STATE: {
+                if (saver != null && (dash().openings.contains(id) || dash().safety.contains(id))) saver.invalidate();   // night security view
                 // security page: an alarm arming / a door opening changes the page's sections → rebuild it
                 if (page == SECURITY && overlay.getChildCount() == 0 && (id.startsWith("alarm_control_panel.") || dash().openings.contains(id) || dash().safety.contains(id))) { showPage(SECURITY); return; }
                 List<View> l = views.get(id);
@@ -961,7 +963,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                 return;
             case Ha.EXTRA:
                 if (clock != null) clock.invalidate();
-                if (page == HOME && energy == null && ha().energyToday >= 0) showPage(HOME);
+                if (page == HOME && energy == null && ha().energyToday >= 0 && homeEnergy()) showPage(HOME);
                 else if (energy != null) energy.invalidate();
                 return;
             default: updateHeader();
@@ -1095,6 +1097,12 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                 card.addView(line(Lang.state(a.stateOf(t.id))));
                 card.addView(buttons(new String[]{Lang.s("on"), Lang.s("off")}, i -> act(t, i == 0 ? "on" : "off", 0)));
         }
+        // edit mode (0.15): Home / order / hide for this panel, behind the owner PIN
+        TextView ed = tv(this, "✎  " + Lang.s("edit"), 16, skin.sub, MED); ed.setGravity(Gravity.CENTER); ed.setPadding(0, u(16), 0, u(2));
+        ed.setClickable(true); Kit.pressable(ed);
+        int ctx = page;
+        ed.setOnClickListener(v -> withPin(Cfg.OWNER, () -> editTile(t, ctx)));
+        card.addView(ed, new LinearLayout.LayoutParams(-1, -2));
         openSheet(card, refresh);
     }
 
@@ -1340,6 +1348,159 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     }
     private void closeSheet() { if (overlay != null) overlay.removeAllViews(); sheetRefresh = null; sheetFor = null; }
 
+    // =================================================================================== edit mode (0.15)
+    private boolean homeEnergy() { return cfg.panelData().optBoolean("home_energy", cfg.siteData().optBoolean("home_energy", false)); }
+    private boolean nightGuard() { return cfg.panelData().optBoolean("night_guard", true); }
+    private void setPanel(String key, Object v) { DashHub h = hub(); if (h != null) h.set(false, key, v); }
+    private static JSONArray arr(List<String> l) { JSONArray a = new JSONArray(); for (String x : l) a.put(x); return a; }
+    private static List<String> strs(JSONArray a) { List<String> l = new ArrayList<>(); for (int i = 0; a != null && i < a.length(); i++) l.add(a.optString(i)); return l; }
+    private List<String> favIds() { List<String> l = new ArrayList<>(); for (Dash.Tile t : dash().favs) l.add(t.id); return l; }
+    private static void move(List<String> l, String id, int dir) {
+        int i = l.indexOf(id), j = i + dir;
+        if (i < 0 || j < 0 || j >= l.size()) return;
+        l.set(i, l.get(j)); l.set(j, id);
+    }
+
+    /** ≡ in the header: Edit Home · Hidden on this panel · Settings */
+    private void panelMenu() {
+        LinearLayout card = sheetCard(Lang.s("panel_menu"));
+        card.addView(buttons(new String[]{Lang.s("edit_home"), Lang.s("hidden_items")}, i -> { closeSheet(); if (i == 0) editHome(); else hiddenItems(); }));
+        card.addView(buttons(new String[]{Lang.s("settings")}, i -> { closeSheet(); startActivity(new Intent(this, SettingsActivity.class)); }));
+        TextView tip = tv(this, Lang.s("edit_tip"), 14, skin.sub, REG); tip.setSingleLine(false); tip.setPadding(0, u(14), 0, 0);
+        card.addView(tip);
+        openSheet(card, null);
+    }
+
+    /** Home: energy card on/off, the Home tiles (order, remove), add a tile, back to automatic */
+    private void editHome() {
+        Dash d = dash();
+        LinearLayout card = sheetCard(Lang.s("edit_home"));
+        boolean en = homeEnergy();
+        card.addView(buttons(new String[]{Lang.s("energy_card") + ": " + Lang.s(en ? "on" : "off")}, i -> { setPanel("home_energy", !en); closeSheet(); editHome(); }));
+        card.addView(label(Lang.s("home_tiles")));
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        List<String> ids = favIds();
+        for (String id : ids) {
+            Dash.Tile t = d.tiles.get(id); if (t == null) continue;
+            list.addView(editLine(t.name, new String[]{"▲", "▼", "✕"}, k -> {
+                List<String> l = favIds();
+                if (k == 2) l.remove(id); else move(l, id, k == 0 ? -1 : 1);
+                setPanel("favs", arr(l)); closeSheet(); editHome();
+            }));
+        }
+        ScrollView sv = new ScrollView(this); sv.addView(list);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(u(Kit.compact ? 200 : 300), u(56) * Math.max(1, ids.size()))));
+        card.addView(buttons(new String[]{"+ " + Lang.s("add_tile"), Lang.s("automatic")}, i -> {
+            closeSheet();
+            if (i == 1) { setPanel("favs", null); return; }
+            pickTile(t -> { List<String> l = favIds(); if (!l.contains(t.id)) l.add(t.id); setPanel("favs", arr(l)); editHome(); });
+        }));
+        openSheet(card, null);
+    }
+
+    /** every tile of this panel, by room, and the scenes – tap = pick */
+    private void pickTile(java.util.function.Consumer<Dash.Tile> on) {
+        Dash d = dash();
+        LinearLayout card = sheetCard(Lang.s("add_tile"));
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        List<String> have = favIds();
+        for (Dash.Room r : d.rooms) {
+            boolean head = false;
+            for (Dash.Tile t : r.tiles) {
+                if (have.contains(t.id)) continue;
+                if (!head) { list.addView(label(r.name.isEmpty() ? Lang.s("other") : r.name)); head = true; }
+                list.addView(editLine(t.name, new String[]{"+"}, k -> { closeSheet(); on.accept(t); }));
+            }
+        }
+        boolean head = false;
+        for (Dash.Tile t : d.scenes) {
+            if (have.contains(t.id)) continue;
+            if (!head) { list.addView(label(Lang.s("scenes"))); head = true; }
+            list.addView(editLine(t.name, new String[]{"+"}, k -> { closeSheet(); on.accept(t); }));
+        }
+        ScrollView sv = new ScrollView(this); sv.addView(list);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, u(Kit.compact ? 300 : 420)));
+        openSheet(card, null);
+    }
+
+    /** long press → Edit: on Home or not, earlier / later (on the page it was opened from), hide on this panel */
+    private void editTile(Dash.Tile t, int ctx) {
+        Dash d = dash();
+        LinearLayout card = sheetCard(t.name);
+        boolean fav = favIds().contains(t.id);
+        boolean scene = t.kind.equals(Dash.SCENE) || t.kind.equals(Dash.SCRIPT);
+        card.addView(buttons(new String[]{(fav ? "★ " : "☆ ") + Lang.s(fav ? "remove_home" : "add_home"), Lang.s("hide_here")}, i -> {
+            closeSheet();
+            if (i == 0) { List<String> l = favIds(); if (fav) l.remove(t.id); else l.add(t.id); setPanel("favs", arr(l)); }
+            else { List<String> h = strs(cfg.panelData().optJSONArray("hide")); if (!h.contains(t.id)) h.add(t.id); setPanel("hide", arr(h)); }
+        }));
+        card.addView(buttons(new String[]{Lang.s("earlier"), Lang.s("later")}, i -> {
+            int dir = i == 0 ? -1 : 1;
+            if (ctx == HOME) { List<String> l = favIds(); move(l, t.id, dir); setPanel("favs", arr(l)); return; }
+            if (scene && ctx == SCENES) {
+                List<String> l = new ArrayList<>(); for (Dash.Tile x : d.scenes) l.add(x.id);
+                move(l, t.id, dir); setPanel("scenes_order", arr(l)); return;
+            }
+            Dash.Room r = d.byId.get(t.area == null ? "" : t.area); if (r == null) return;
+            List<String> l = new ArrayList<>(); for (Dash.Tile x : r.tiles) l.add(x.id);
+            move(l, t.id, dir);
+            JSONObject o = cfg.panelData().optJSONObject("order"); if (o == null) o = new JSONObject();
+            try { o.put(r.id, arr(l)); } catch (Exception ignored) { }
+            setPanel("order", o);
+        }));
+        openSheet(card, null);
+    }
+
+    /** long press on a room card: earlier / later, hide this room on this panel */
+    private void editRoom(Dash.Room r) {
+        Dash d = dash();
+        LinearLayout card = sheetCard(r.name.isEmpty() ? Lang.s("other") : r.name);
+        card.addView(buttons(new String[]{Lang.s("earlier"), Lang.s("later")}, i -> {
+            List<String> l = new ArrayList<>(); for (Dash.Room x : dash().rooms) l.add(x.id);
+            move(l, r.id, i == 0 ? -1 : 1);
+            setPanel("rooms_order", arr(l));
+        }));
+        card.addView(buttons(new String[]{Lang.s("hide_here")}, i -> {
+            closeSheet();
+            List<String> h = strs(cfg.panelData().optJSONArray("rooms_hide")); if (!h.contains(r.id)) h.add(r.id); setPanel("rooms_hide", arr(h));
+        }));
+        openSheet(card, null);
+    }
+
+    /** what was hidden on this panel – Show brings it back */
+    private void hiddenItems() {
+        Ha a = ha();
+        LinearLayout card = sheetCard(Lang.s("hidden_items"));
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        List<String> h = strs(cfg.panelData().optJSONArray("hide")), rh = strs(cfg.panelData().optJSONArray("rooms_hide"));
+        java.util.Map<String, String> areaNames = new java.util.HashMap<>();
+        for (int i = 0; i < a.areas.length(); i++) { JSONObject x = a.areas.optJSONObject(i); if (x != null) areaNames.put(x.optString("area_id"), x.optString("name")); }
+        for (String id : rh) list.addView(editLine(areaNames.containsKey(id) ? areaNames.get(id) : id, new String[]{Lang.s("show_app")}, k -> {
+            List<String> l = strs(cfg.panelData().optJSONArray("rooms_hide")); l.remove(id); setPanel("rooms_hide", arr(l)); closeSheet(); hiddenItems(); }));
+        for (String id : h) list.addView(editLine(a.attrs(id).optString("friendly_name", id), new String[]{Lang.s("show_app")}, k -> {
+            List<String> l = strs(cfg.panelData().optJSONArray("hide")); l.remove(id); setPanel("hide", arr(l)); closeSheet(); hiddenItems(); }));
+        if (h.isEmpty() && rh.isEmpty()) list.addView(line(Lang.s("nothing_hidden")));
+        ScrollView sv = new ScrollView(this); sv.addView(list);
+        card.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(u(Kit.compact ? 300 : 420), u(60) * Math.max(1, h.size() + rh.size()))));
+        openSheet(card, null);
+    }
+
+    /** "name ........ [b1] [b2]" line for the edit sheets */
+    private View editLine(String name, String[] btns, OnIndex on) {
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(0, u(4), 0, u(4));
+        r.addView(tv(this, name, 17, skin.text, REG), new LinearLayout.LayoutParams(0, -2, 1));
+        for (int i = 0; i < btns.length; i++) {
+            final int k = i;
+            TextView b = tv(this, btns[i], 16, skin.text, MED); b.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable(); g.setColor(skin.dark ? 0xFF33373F : 0xFFEEF1F5); g.setCornerRadius(uf(22)); b.setBackground(g);
+            b.setClickable(true); Kit.pressable(b); b.setOnClickListener(v -> on.pick(k));
+            b.setPadding(u(12), 0, u(12), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(btns[i].length() <= 2 ? u(48) : -2, u(44)); lp.setMarginStart(u(8));
+            r.addView(b, lp);
+        }
+        return r;
+    }
+
     // =================================================================================== PIN
     /** runs {@code ok} at once when no PIN is set, else after the owner (or installer) PIN */
     private void withPin(String which, Runnable ok) {
@@ -1399,6 +1560,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
 
     /** big calm clock on black, owner name, weather; moves a little every minute (no burn-in) */
     class Saver extends View {
+        private final TextPaint alertP = paint(22, 0xFFFF6B60, MED);
+        private final Paint glow = new Paint();
         private final TextPaint time = paint(150, 0xFFE8EAED, LIGHT), date = paint(24, 0xFF9CA0A8, REG), own = paint(18, 0xFFE2C487, BOLD), song = paint(18, 0xFF9CA0A8, REG);
         Saver(android.content.Context c) { super(c); setBackgroundColor(0xFF050608); }
         @Override protected void onDraw(Canvas c) {
@@ -1418,6 +1581,23 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             c.drawText(ds, (W - date.measureText(ds)) / 2 + dx, cy + uf(96), date);
             String o = cfg.ownerShow() ? cfg.owner() : "";
             if (!o.isEmpty()) { own.setLetterSpacing(Lang.ar ? 0 : 0.2f); String os = Lang.ar ? o : o.toUpperCase(Locale.ROOT); c.drawText(os, (W - own.measureText(os)) / 2 + dx, cy - uf(110), own); }
+            // night security view (0.15): something open or alarming → red glow round the edge + what it is
+            if (night && nightGuard()) {
+                Dash dd = dash();
+                List<String> al = dd.alarmsNow(a); List<String> op = dd.openNow(a);
+                if (!al.isEmpty() || !op.isEmpty()) {
+                    float gw = Math.min(W, H) * 0.18f;
+                    int red = al.isEmpty() ? 0x55FF3B30 : 0x99FF3B30;
+                    glow.setShader(new android.graphics.LinearGradient(0, 0, 0, gw, red, 0x00FF3B30, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, gw, glow);
+                    glow.setShader(new android.graphics.LinearGradient(0, H, 0, H - gw, red, 0x00FF3B30, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(0, H - gw, W, H, glow);
+                    glow.setShader(new android.graphics.LinearGradient(0, 0, gw, 0, red, 0x00FF3B30, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(0, 0, gw, H, glow);
+                    glow.setShader(new android.graphics.LinearGradient(W, 0, W - gw, 0, red, 0x00FF3B30, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(W - gw, 0, W, H, glow);
+                    String first = !al.isEmpty() ? Lang.s("alarm_chip") + " · " + nameOf(a, al.get(0)) : nameOf(a, op.get(0)) + " · " + Lang.s("open");
+                    int more = al.size() + op.size() - 1;
+                    String line = "⚠  " + first + (more > 0 ? "  (+" + more + ")" : "");
+                    c.drawText(line, (W - alertP.measureText(line)) / 2, H - uf(48), alertP);
+                }
+            }
             if (now != null && "playing".equals(now.state) && !now.title.isEmpty()) {
                 String s = "♪  " + now.title + (now.artist.isEmpty() ? "" : " – " + now.artist);
                 CharSequence e = android.text.TextUtils.ellipsize(s, song, W * 0.7f, android.text.TextUtils.TruncateAt.END);

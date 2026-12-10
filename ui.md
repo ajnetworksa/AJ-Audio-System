@@ -142,6 +142,18 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## P. Edit mode, Home cards, night security view (AJ Panel 0.15.0)
+- **≡ (header) → owner PIN →** sheet "This panel": **Edit Home** · **Hidden on this panel** · Settings, tip "long-press a tile or a room card".
+- **Edit Home:** "Energy card: On/Off" (the energy card is **off by default** now), HOME TILES list (▲ ▼ ✕ per tile),
+  **+ Add a tile** (all tiles by room + scenes), **Automatic** (back to the room's own tiles).
+- **Long press a tile** → its sheet has **✎ Edit** (PIN): ☆ Add to Home / ★ On Home, Hide on this panel, ◀ Earlier / Later ▶
+  (order on the page it was opened from: Home, Scenes, or its room). **Long press a room card** (PIN): Earlier / Later, Hide.
+- **Hidden on this panel:** hidden rooms and tiles with **Show**.
+- Everything is stored per panel in HA (C6 keys `favs`, `hide`, `rooms_hide`, `rooms_order`, `order`, `scenes_order`, `home_energy`).
+- **Night security view** (Settings → Look & screen, on by default): at night (22–06) the dimmed screensaver gets a red glow
+  round the edge and "⚠ <door> · Open (+n)" while a door/window is open or a smoke/gas/leak alarm is on (stronger red for alarms).
+- **Room temperature** on room cards and headers: the temperature sensor, else what the room's AC/heater measures.
+
 ## O. Dashboard pages reworked (AJ Panel 0.14.0, owner's photos 2026-12-10)
 - **Rooms:** each room card: name + temperature, a status line (lights on, AC on, doors open, motion; red card on smoke/leak),
   count chips at the bottom (💡 2/6, ❄ on/off, curtains open/closed, doors ✓/n) and a **lights switch** at the bottom end:

@@ -532,6 +532,9 @@ public final class Tiles {
         private boolean lightsOn(Ha ha) { return System.currentTimeMillis() < optUntil ? optOn : dash.lightsOn(ha, room) > 0; }
 
         /** the switch turns ALL lights of the room on or off (0.14); the rest of the card opens the room */
+        private Runnable edit;
+        public RoomCard onEdit(Runnable r) { edit = r; return this; }
+        @Override void onLong() { if (edit != null) edit.run(); }
         @Override void onTap(String a, double v, float x, float y) {
             if ("lights".equals(a)) {
                 Ha ha = host.ha();
@@ -567,7 +570,7 @@ public final class Tiles {
             zones.clear();
 
             // top: name · temperature (end)
-            String tv = Dash.firstValue(ha, room.temps);
+            String tv = Dash.roomTemp(ha, room);
             float tw = 0;
             if (!tv.isEmpty()) { try { tv = num(Double.parseDouble(tv)) + "°"; } catch (Exception ignored) { } tw = textEnd(c, tv, W, pad, pad + uf(24), temp) + uf(8); }
             text(c, room.name.isEmpty() ? Lang.s("other") : room.name, W, pad, pad + uf(20), name, W - 2 * pad - tw);

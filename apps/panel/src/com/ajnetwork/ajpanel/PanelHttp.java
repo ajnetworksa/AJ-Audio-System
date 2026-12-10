@@ -262,7 +262,7 @@ public class PanelHttp {
 
     /** dashboard keys (panel: look, lang, owner_show, saver_min, area – site: owner_en, owner_ar), shared with BootReceiver */
     static void dashSettings(PanelService svc, Cfg cfg, Map<String, String> args) {
-        String[][] keys = {{"look", "p"}, {"lang", "p"}, {"area", "p"}, {"owner_show", "pb"}, {"saver_min", "pi"}, {"owner_en", "s"}, {"owner_ar", "s"}};
+        String[][] keys = {{"look", "p"}, {"lang", "p"}, {"area", "p"}, {"owner_show", "pb"}, {"night_guard", "pb"}, {"home_energy", "pb"}, {"saver_min", "pi"}, {"owner_en", "s"}, {"owner_ar", "s"}};
         java.util.Map<String, Object> sitePatch = new java.util.HashMap<>(), panelPatch = new java.util.HashMap<>();
         DashHub hub = svc == null ? null : svc.hub;
         for (String[] k : keys) {

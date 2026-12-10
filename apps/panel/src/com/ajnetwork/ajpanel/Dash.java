@@ -23,6 +23,7 @@ import java.util.Set;
  *   "kinds": {"switch.porch": "light"},           show a switch as a light, …
  *   "order": {"living_room": ["light.a", "cover.b"]}, "rooms_order": ["living_room", "kitchen"],
  *   "favs": ["light.a", "climate.ac", …],         Home tiles (default: picked from this room)
+ *   "scenes_order": ["scene.a", …],  "home_energy": true,   Scenes page order; energy card on Home (default off, 0.15)
  *   "move": {"switch.x": "kitchen"} }             put an entity into another room
  * </pre>
  * Site-wide settings come first, the panel's own settings override them.
@@ -398,6 +399,13 @@ public class Dash {
             if (roomsHide.contains(r.id) || (r.tiles.isEmpty() && r.temps.isEmpty() && r.cameras.isEmpty())) { it.remove(); d.byId.remove(r.id); }
         }
         Collections.sort(d.cameras, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        // Scenes page order: the owner's (edit mode, 0.15), else by name
+        List<String> so = list(ov, "scenes_order");
+        Collections.sort(d.scenes, (a, b) -> {
+            int ia = so.indexOf(a.id), ib = so.indexOf(b.id);
+            if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
+            return a.name.compareToIgnoreCase(b.name);
+        });
         d.mine = myArea.isEmpty() ? null : d.byId.get(myArea);
         // Home tiles: owner's choice, else this room first, then the rest of the home
         List<String> fav = list(ov, "favs");
@@ -462,6 +470,16 @@ public class Dash {
         for (Tile t : r == null ? new ArrayList<>(tiles.values()) : r.tiles)
             if ((t.kind.equals(LIGHT) || t.kind.equals(DIMMER)) && "on".equals(ha.stateOf(t.id))) n++;
         return n;
+    }
+    /** room temperature: its temperature sensor, else what its AC / heater measures (0.15) */
+    public static String roomTemp(Ha ha, Room r) {
+        String v = firstValue(ha, r.temps);
+        if (!v.isEmpty()) return v;
+        for (Tile t : r.tiles) if (t.kind.equals(CLIMATE) || t.kind.equals(HEATER)) {
+            JSONObject a = ha.attrs(t.id);
+            if (a.has("current_temperature") && !a.isNull("current_temperature")) return String.valueOf(a.optDouble("current_temperature"));
+        }
+        return "";
     }
     public static String firstValue(Ha ha, List<String> ids) {
         for (String id : ids) { String v = ha.stateOf(id); if (!v.equals("unavailable") && !v.equals("unknown")) return v; }

@@ -243,6 +243,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         EditText ownAr = field(c, "Owner name (Arabic)", cfg.ownerAr(), "", false);
         Switch ownShow = toggle(c, "Show the owner name on this panel", cfg.ownerShow());
         EditText saver = field(c, "Screensaver after (minutes, 0 = never)", String.valueOf(cfg.saverMin()), "", false);
+        Switch night = toggle(c, Lang.s("night_guard"), cfg.panelData().optBoolean("night_guard", true));
         saver.setInputType(InputType.TYPE_CLASS_NUMBER);
         Button save = primary(c, "Save");
         save.setOnClickListener(v -> {
@@ -250,6 +251,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             m.put("look", looks[look[0]]); m.put("lang", ar[0] ? "ar" : "en");
             m.put("owner_en", ownEn.getText().toString()); m.put("owner_ar", ownAr.getText().toString());
             m.put("owner_show", String.valueOf(ownShow.isChecked())); m.put("saver_min", saver.getText().toString());
+            m.put("night_guard", String.valueOf(night.isChecked()));
             saveDash(m);
             if (!looks[look[0]].equals(cfg.look()) || ar[0] != "ar".equals(cfg.lang())) recreate();
         });

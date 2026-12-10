@@ -58,6 +58,12 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-10 (later)
+- **AJ Panel 0.15.0 – edit mode on the panel**: ≡ → Edit Home (energy card on/off – now off by default –, Home tiles order /
+  remove / add, automatic), Hidden on this panel (show again); long press tile → Edit (Home, hide, earlier/later on that page),
+  long press room card → order / hide. **Night security view** in the screensaver (red glow + what is open/alarming).
+  Room temperature from the AC when the room has no sensor. JVM test passes, APK builds. **To check on the panels.**
+
 ### 2026-12-10
 - **AJ Panel 0.14.0 – pages from the owner's photos (big landscape panel).** Rooms cards look finished (status line, count chips)
   and have a lights switch per room; Scenes page shows only room scenes + label "AJ show"; Security = alarm bar (arm/disarm,
