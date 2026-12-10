@@ -201,6 +201,11 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-042
+**BUG-044 – Settings back arrow**
+- The back button draws the dashboard's own arrow icon (`Glyph.BACK`, mirrored in Arabic) centred in a 46 dp round button
+  instead of the font character "‹". New rule agent.md §3.10: UI changes are checked on the panels before they count as done.
+
 ## FIX-041
 **BUG-043 – crash reason for AJ Netweb (C1)**
 - `/api/info` keeps `crashed` (true/false, additive rule) and adds `crash_info`: the first 200 characters of the saved crash

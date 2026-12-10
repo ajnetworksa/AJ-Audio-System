@@ -73,6 +73,9 @@ public final class Media {
             super(c); this.src = src; this.path = path; this.title = title == null ? "" : title; this.everyMs = everyMs;
             setClickable(true); Kit.pressable(this);
         }
+        /** pictures that do not come from Home Assistant (door station snapshot from the Intercom panel route) */
+        private java.util.function.Supplier<byte[]> fetcher;
+        public Still from(java.util.function.Supplier<byte[]> f) { fetcher = f; return this; }
         public Still liveDot(boolean b) { liveDot = b; return this; }
         public Still radius(float r) { radius = r; return this; }
         public void path(String p) { if (p != null && !p.equals(path)) { path = p; load(); } }
@@ -87,7 +90,7 @@ public final class Media {
             final String pth = path; final int w = Math.max(getWidth(), u(320));
             POOL.execute(() -> {
                 Ha ha = src.ha();
-                byte[] b = ha == null ? null : ha.getBytes(pth, 8000);
+                byte[] b = fetcher != null ? fetcher.get() : ha == null ? null : ha.getBytes(pth, 8000);
                 Bitmap n = decode(b, w);
                 post(() -> {
                     loading = false;

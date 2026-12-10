@@ -513,41 +513,209 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         content.addView(scroll(f));
     }
 
+    /**
+     * Security (0.14): like an alarm keypad – the alarm system on top (state + Arm away / home / night / Disarm, code pad
+     * when Home Assistant asks for one), then ALERTS (open doors/windows, smoke, gas, leak), LOCKS, and one line per AREA
+     * with its doors, windows, motion and smoke sensors. Garage doors and gate relays are on the Door page.
+     */
     private void buildSecurity() {
         Dash d = dash(); Ha a = ha();
-        Flow f = new Flow(this, cols(wide() ? 4 : 3), rowH(200), Kit.compact ? 10 : 14);
-        for (Dash.Tile t : d.security) f.addView(tile(t), new Flow.Span(1));
-        List<String> sensors = new ArrayList<>(d.safety); sensors.addAll(d.openings);
-        for (Dash.Room r : d.rooms) sensors.addAll(r.motions);
-        java.util.LinkedHashSet<String> uniq = new java.util.LinkedHashSet<>(sensors);
-        for (String id : uniq) {
-            String dc = a.attrs(id).optString("device_class");
-            boolean motion = Dash.isMotion(dc), safety = Dash.isSafety(dc);
-            Tiles.InfoTile it = new Tiles.InfoTile(this, motion ? Glyph.MOTION : safety ? Glyph.ALERT : Glyph.DOOR, nameOf(a, id), () -> {
-                String st = a.stateOf(id);
-                if (st.equals("unavailable") || st.equals("unknown")) return Lang.s("unavailable");
-                boolean on = st.equals("on");
-                return motion ? Lang.s(on ? "detected" : "clear") : safety ? Lang.s(on ? "alarm_chip" : "ok") : Lang.s(on ? "open" : "closed");
-            }, () -> "on".equals(a.stateOf(id)) && !motion);
-            track(id, it);
-            f.addView(it, new Flow.Span(1));
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        List<Dash.Tile> alarms = new ArrayList<>(), locks = new ArrayList<>();
+        for (Dash.Tile t : d.security) { if (t.kind.equals(Dash.ALARM)) alarms.add(t); else if (t.kind.equals(Dash.LOCK)) locks.add(t); }
+        // alarm system(s)
+        if (alarms.isEmpty()) col.addView(alarmBar(null, a, d), new LinearLayout.LayoutParams(-1, -2));
+        for (Dash.Tile t : alarms) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); if (col.getChildCount() > 0) p.topMargin = u(12); col.addView(alarmBar(t, a, d), p); }
+        // alerts now
+        List<String> alerts = new ArrayList<>();
+        for (String id : new java.util.LinkedHashSet<>(concat(d.safety, d.openings))) if ("on".equals(a.stateOf(id))) alerts.add(id);
+        col.addView(label(Lang.s("alerts")));
+        if (alerts.isEmpty()) col.addView(line(Lang.s("all_quiet")));
+        else {
+            Flow f = new Flow(this, cols(wide() ? 4 : 3), Kit.compact ? 96 : 120, Kit.compact ? 10 : 14);
+            for (String id : alerts) {
+                String dc = a.attrs(id).optString("device_class");
+                boolean safety = Dash.isSafety(dc);
+                Tiles.InfoTile it = new Tiles.InfoTile(this, safety ? Glyph.ALERT : Glyph.DOOR, nameOf(a, id),
+                        () -> Lang.s(safety ? "alarm_chip" : "open"), () -> "on".equals(a.stateOf(id)));
+                track(id, it); f.addView(it, new Flow.Span(1));
+            }
+            col.addView(f);
         }
-        content.addView(scroll(f));
+        // locks
+        if (!locks.isEmpty()) {
+            col.addView(label(Lang.s("locks")));
+            Flow f = new Flow(this, cols(wide() ? 4 : 3), rowH(170), Kit.compact ? 10 : 14);
+            for (Dash.Tile t : locks) f.addView(tile(t), new Flow.Span(1));
+            col.addView(f);
+        }
+        // areas
+        List<Dash.Room> zones = new ArrayList<>();
+        for (Dash.Room r : d.rooms) if (!r.openings.isEmpty() || !r.motions.isEmpty() || !r.safety.isEmpty()) zones.add(r);
+        List<String> other = new ArrayList<>();
+        for (String id : concat(d.safety, d.openings)) { boolean inRoom = false; for (Dash.Room r : zones) if (r.openings.contains(id) || r.safety.contains(id)) inRoom = true; if (!inRoom && !other.contains(id)) other.add(id); }
+        if (!zones.isEmpty() || !other.isEmpty()) {
+            col.addView(label(Lang.s("areas")));
+            Flow f = new Flow(this, cols(wide() ? 2 : 1), Kit.compact ? 84 : 92, Kit.compact ? 10 : 12);
+            for (Dash.Room r : zones) f.addView(zone(r.name.isEmpty() ? Lang.s("other") : r.name, concat(concat(r.openings, r.safety), r.motions), a), new Flow.Span(1));
+            if (!other.isEmpty()) f.addView(zone(Lang.s("other"), other, a), new Flow.Span(1));
+            col.addView(f);
+        }
+        content.addView(scroll(col));
+    }
+    private static List<String> concat(List<String> x, List<String> y) { List<String> l = new ArrayList<>(x); for (String s : y) if (!l.contains(s)) l.add(s); return l; }
+
+    /** one area: "3 doors closed · motion" – red when something is open or alarming; tap = its sensors */
+    private View zone(String name, List<String> ids, Ha a) {
+        Tiles.ZoneTile z = new Tiles.ZoneTile(this, name, () -> {
+            int doors = 0, open = 0, alarm = 0, motion = 0, safety = 0;
+            for (String id : ids) {
+                String dc = a.attrs(id).optString("device_class"); boolean on = "on".equals(a.stateOf(id));
+                if (Dash.isMotion(dc)) { if (on) motion++; }
+                else if (Dash.isSafety(dc)) { safety++; if (on) alarm++; }
+                else { doors++; if (on) open++; }
+            }
+            StringBuilder sb = new StringBuilder();
+            if (alarm > 0) sb.append(Lang.s("alarm_chip"));
+            if (doors > 0) sb.append(sb.length() > 0 ? " · " : "").append(open > 0 ? Lang.f("n_open", open) + " / " + doors : Lang.f("n_closed", doors));
+            if (motion > 0) sb.append(sb.length() > 0 ? " · " : "").append(Lang.s("detected"));
+            if (safety > 0 && alarm == 0) sb.append(sb.length() > 0 ? " · " : "").append(Lang.s("smoke_ok"));
+            return new Object[]{sb.toString(), alarm > 0 || open > 0};
+        });
+        for (String id : ids) track(id, z);
+        z.setOnClickListener(v -> {
+            LinearLayout card = sheetCard(name);
+            for (String id : ids) {
+                String dc = a.attrs(id).optString("device_class"); boolean on = "on".equals(a.stateOf(id));
+                String st = Dash.isMotion(dc) ? Lang.s(on ? "detected" : "clear") : Dash.isSafety(dc) ? Lang.s(on ? "alarm_chip" : "ok") : Lang.s(on ? "open" : "closed");
+                TextView t = line(nameOf(a, id) + "  ·  " + st);
+                if (on && !Dash.isMotion(dc)) t.setTextColor(skin.danger);
+                card.addView(t);
+            }
+            openSheet(card, null);
+        });
+        return z;
+    }
+
+    /** alarm system bar: state + the arm/disarm buttons the alarm supports; t = null → summary only (no alarm in HA) */
+    private View alarmBar(Dash.Tile t, Ha a, Dash d) {
+        LinearLayout bar = new LinearLayout(this); bar.setOrientation(LinearLayout.VERTICAL);
+        String st = t == null ? "" : a.stateOf(t.id);
+        boolean armed = st.startsWith("armed"), alarm = st.equals("triggered"), busy = st.equals("arming") || st.equals("pending");
+        int bg = alarm ? skin.dangerBg : armed ? (skin.dark ? 0xFF173A2A : 0xFFDDF3E6) : skin.card0;
+        GradientDrawable g = new GradientDrawable(); g.setColor(bg); g.setCornerRadius(uf(26)); bar.setBackground(g);
+        bar.setPadding(u(Kit.compact ? 16 : 24), u(Kit.compact ? 14 : 20), u(Kit.compact ? 16 : 24), u(Kit.compact ? 14 : 20));
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        int fg = alarm ? skin.danger : armed ? (skin.dark ? 0xFF7FD45A : 0xFF2E7D4F) : skin.text;
+        top.addView(new Glyph.V(this, Glyph.SHIELD, fg), new LinearLayout.LayoutParams(u(Kit.compact ? 34 : 44), u(Kit.compact ? 34 : 44)));
+        LinearLayout txt = new LinearLayout(this); txt.setOrientation(LinearLayout.VERTICAL); txt.setPaddingRelative(u(14), 0, 0, 0);
+        int openNow = 0; for (String id : d.openings) if ("on".equals(a.stateOf(id))) openNow++;
+        String head = t == null ? (openNow > 0 ? Lang.f("n_open", openNow) : Lang.s("all_quiet")) : Lang.state(st).toUpperCase(Lang.locale());
+        txt.addView(tv(this, head, Kit.compact ? 22 : 28, fg, MED));
+        String sub = t == null ? Lang.s("no_alarm") : t.name + (openNow > 0 ? " · " + Lang.f("n_open", openNow) : "");
+        TextView sv = tv(this, sub, 14, skin.sub, REG); sv.setSingleLine(false); txt.addView(sv);
+        top.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(top);
+        if (t != null) {
+            JSONObject at = a.attrs(t.id);
+            int sf = at.optInt("supported_features", 3);
+            List<String> labels = new ArrayList<>(), svc = new ArrayList<>();
+            if (armed || alarm || busy) { labels.add(Lang.s("disarm")); svc.add("alarm_disarm"); }
+            else {
+                if ((sf & 2) != 0) { labels.add(Lang.s("arm_away")); svc.add("alarm_arm_away"); }
+                if ((sf & 1) != 0) { labels.add(Lang.s("arm_home")); svc.add("alarm_arm_home"); }
+                if ((sf & 4) != 0) { labels.add(Lang.s("arm_night")); svc.add("alarm_arm_night"); }
+            }
+            if (!labels.isEmpty()) bar.addView(buttons(labels.toArray(new String[0]), i -> alarmCmd(t, svc.get(i))));
+        }
+        return bar;
+    }
+    /** arm / disarm; asks for the alarm's code when Home Assistant wants one */
+    private void alarmCmd(Dash.Tile t, String service) {
+        Ha a = ha(); JSONObject at = a.attrs(t.id);
+        boolean needCode = !at.isNull("code_format") && at.has("code_format") && (service.equals("alarm_disarm") || at.optBoolean("code_arm_required", true));
+        java.util.function.Consumer<String> run = code -> {
+            JSONObject data = new JSONObject();
+            try { if (code != null && !code.isEmpty()) data.put("code", code); } catch (Exception ignored) { }
+            a.call("alarm_control_panel", service, t.id, data);
+            Log.i("security: " + service + " " + t.id);
+        };
+        if (!needCode) { withPin(Cfg.OWNER, () -> run.accept(null)); return; }
+        keypad(Lang.s("alarm_code"), code -> !code.isEmpty(), run);
+    }
+
+    // =================================================================================== apps (0.14)
+    /** vendor / system apps hidden by default (by label, case-insensitive); the owner can show them again */
+    private static final java.util.Set<String> HIDE_BY_DEFAULT = new java.util.HashSet<>(java.util.Arrays.asList(
+            "factory test", "upgrade", "jdsmart", "jdskin", "bmlauncher", "apps", "smart gateway", "smart access", "ais",
+            "controlx bridge", "airplay server", "family album"));
+    private boolean showHiddenApps;
+    private java.util.Set<String> appSet(String key) { return new java.util.HashSet<>(cfg.prefs().getStringSet(key, new java.util.HashSet<>())); }
+    private boolean appHidden(String pkg, String label) {
+        if (appSet("apps_hidden").contains(pkg)) return true;
+        return HIDE_BY_DEFAULT.contains(label.trim().toLowerCase(java.util.Locale.ROOT)) && !appSet("apps_shown").contains(pkg);
+    }
+    private void setAppHidden(String pkg, boolean hide) {
+        java.util.Set<String> h = appSet("apps_hidden"), sh = appSet("apps_shown");
+        if (hide) { h.add(pkg); sh.remove(pkg); } else { h.remove(pkg); sh.add(pkg); }
+        cfg.prefs().edit().putStringSet("apps_hidden", h).putStringSet("apps_shown", sh).apply();
     }
 
     private void buildApps() {
         List<ResolveInfo> l = Nav.launchable(this);
         if (l.isEmpty()) { content.addView(emptyText("no_apps"), new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)); return; }
-        Flow f = new Flow(this, wide() ? 5 : 3, Kit.compact ? 130 : 190, Kit.compact ? 10 : 14);
         PackageManager pm = getPackageManager();
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        Flow f = new Flow(this, wide() ? 5 : 3, Kit.compact ? 130 : 190, Kit.compact ? 10 : 14);
+        int hiddenN = 0;
         for (ResolveInfo r : l) {
-            String pkg = r.activityInfo.packageName, cls = r.activityInfo.name;
-            f.addView(new Tiles.AppTile(this, r.loadIcon(pm), String.valueOf(r.loadLabel(pm)), () -> {
+            String pkg = r.activityInfo.packageName, cls = r.activityInfo.name, label = String.valueOf(r.loadLabel(pm));
+            boolean hidden = appHidden(pkg, label);
+            if (hidden) hiddenN++;
+            if (hidden && !showHiddenApps) continue;
+            Runnable open = () -> {
                 try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                 catch (Exception e) { Log.i("apps: cannot open " + pkg + ": " + e.getMessage()); }
-            }), new Flow.Span(1));
+            };
+            boolean system = (r.activityInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+            f.addView(new Tiles.AppTile(this, r.loadIcon(pm), label, open).more(() -> appMenu(pkg, label, hidden, system, open), hidden), new Flow.Span(1));
         }
-        content.addView(scroll(f));
+        // "Show hidden apps (n)" behind the owner PIN
+        if (hiddenN > 0 || showHiddenApps) {
+            LinearLayout bar = new LinearLayout(this);
+            LinearLayout ch = chip(this, Glyph.APPS, showHiddenApps ? Lang.s("hide_hidden") : Lang.f("show_hidden", hiddenN), skin.chip, skin.chipText, 44);
+            ch.setOnClickListener(v -> { if (showHiddenApps) { showHiddenApps = false; showPage(APPS); } else withPin(Cfg.OWNER, () -> { showHiddenApps = true; showPage(APPS); }); });
+            bar.addView(ch, new LinearLayout.LayoutParams(-2, u(44)));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, u(44)); bp.bottomMargin = u(14);
+            col.addView(bar, bp);
+        }
+        col.addView(f);
+        content.addView(scroll(col));
+    }
+
+    /** long press on an app: Open · Hide/Show · App info · Uninstall (owner PIN for all but Open) */
+    private void appMenu(String pkg, String label, boolean hidden, boolean system, Runnable open) {
+        LinearLayout card = sheetCard(label);
+        List<String> labels = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
+        labels.add(Lang.s("open_app")); acts.add(() -> { closeSheet(); open.run(); });
+        labels.add(Lang.s(hidden ? "show_app" : "hide_app")); acts.add(() -> withPin(Cfg.OWNER, () -> { setAppHidden(pkg, !hidden); closeSheet(); showPage(APPS); }));
+        labels.add(Lang.s("app_info")); acts.add(() -> withPin(Cfg.OWNER, () -> {
+            closeSheet();
+            try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+            catch (Exception e) { Log.i("apps: no app info screen: " + e.getMessage()); }
+        }));
+        if (!system) { labels.add(Lang.s("uninstall")); acts.add(() -> withPin(Cfg.OWNER, () -> {
+            closeSheet();
+            try { startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+            catch (Exception e) { Log.i("apps: cannot uninstall " + pkg + ": " + e.getMessage()); }
+        })); }
+        for (int i = 0; i < labels.size(); i += 2) {
+            String[] row = labels.subList(i, Math.min(i + 2, labels.size())).toArray(new String[0]);
+            final int base = i;
+            card.addView(buttons(row, k -> acts.get(base + k).run()));
+        }
+        if (system) { TextView t = tv(this, Lang.s("system_app"), 14, skin.sub, REG); t.setPadding(0, u(14), 0, 0); t.setSingleLine(false); card.addView(t); }
+        openSheet(card, null);
     }
 
     private void openMusic() { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
@@ -592,10 +760,33 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         Ha a = ha(); Dash d = dash();
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         boolean any = false;
+        // gates and garage doors (0.14: moved here from Security)
+        List<Dash.Tile> gates = gates(d);
+        if (!gates.isEmpty()) {
+            any = true;
+            col.addView(label(Lang.s("gates")));
+            Flow gf = new Flow(this, cols(wide() ? 4 : 3), rowH(190), Kit.compact ? 10 : 14);
+            for (Dash.Tile t : gates) gf.addView(tile(t), new Flow.Span(1));
+            col.addView(gf);
+        }
         if (a.state(Dash.DOORBELL) != null && d.feat.doorStation) {
             any = true;
             JSONObject at = a.attrs(Dash.DOORBELL);
             DashHub hub = hub(); DoorApi api = hub == null ? null : hub.door;
+            // the door station itself: picture any time, tap = live view + talk (before 0.14 only when it rang)
+            JSONArray stations = api == null || !api.available || api.info == null || !api.allows("door_station") ? null : api.info.optJSONArray("stations");
+            if (stations != null && stations.length() > 0) {
+                col.addView(label(Lang.s("door_station")));
+                Flow sf = new Flow(this, cols(wide() ? 3 : 2), rowH(220), Kit.compact ? 10 : 14);
+                for (int i = 0; i < stations.length(); i++) {
+                    JSONObject stn = stations.optJSONObject(i); if (stn == null) continue;
+                    String sid = stn.optString("id"), sname = stn.optString("name", Lang.s("doorbell"));
+                    Media.Still v = new Media.Still(this, this, "door:" + sid, sname + "  ·  " + Lang.s("view_talk"), 5000).from(() -> api.doorSnapshot(sid));
+                    v.setOnClickListener(x -> CallActivity.view(this, sid, sname));
+                    sf.addView(v, new Flow.Span(1));
+                }
+                col.addView(sf);
+            }
             JSONArray doors = at.optJSONArray("doors");
             List<String> names = new ArrayList<>(); List<int[]> nums = new ArrayList<>(); List<String> btns = new ArrayList<>();
             for (int i = 0; doors != null && i < doors.length(); i++) {
@@ -635,6 +826,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (!any) { showEmpty("no_devices"); return; }
         content.addView(scroll(col));
     }
+    /** gates, garage doors, door relays of the allowed rooms (Dash kind GATE) */
+    static List<Dash.Tile> gates(Dash d) { List<Dash.Tile> l = new ArrayList<>(); for (Dash.Tile t : d.security) if (t.kind.equals(Dash.GATE)) l.add(t); return l; }
     /** other AJ panels (intercom displays) this panel may call – Intercom 1.10 panel route, Room Access "intercom" */
     private long displaysAt;
     private boolean intercomSection(LinearLayout col) {
@@ -746,6 +939,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (content == null) return;
         switch (what) {
             case Ha.STATE: {
+                // security page: an alarm arming / a door opening changes the page's sections → rebuild it
+                if (page == SECURITY && overlay.getChildCount() == 0 && (id.startsWith("alarm_control_panel.") || dash().openings.contains(id) || dash().safety.contains(id))) { showPage(SECURITY); return; }
                 List<View> l = views.get(id);
                 if (l != null) for (View v : l) { if (v instanceof Tiles.TileView) ((Tiles.TileView) v).refresh(); else v.invalidate(); }
                 if (page == ROOMS) for (View v : roomCards) v.invalidate();
@@ -1149,7 +1344,11 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     /** runs {@code ok} at once when no PIN is set, else after the owner (or installer) PIN */
     private void withPin(String which, Runnable ok) {
         if (!cfg.hasPin(which) && !cfg.hasPin(Cfg.INSTALLER)) { ok.run(); return; }
-        LinearLayout card = sheetCard(Lang.s("enter_pin"));
+        keypad(Lang.s("enter_pin"), pin -> cfg.checkPin(which, pin), pin -> ok.run());
+    }
+    /** number pad sheet: {@code accept} false = "wrong PIN", pad stays open; else the pad closes and {@code then} runs */
+    private void keypad(String title, java.util.function.Predicate<String> accept, java.util.function.Consumer<String> then) {
+        LinearLayout card = sheetCard(title);
         TextView dots = tv(this, "", 34, skin.text, MED); dots.setGravity(Gravity.CENTER); dots.setLetterSpacing(0.4f);
         card.addView(dots, new LinearLayout.LayoutParams(-1, u(64)));
         StringBuilder pin = new StringBuilder();
@@ -1165,7 +1364,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                 b.setOnClickListener(v -> {
                     if (k.equals("⌫")) { if (pin.length() > 0) pin.setLength(pin.length() - 1); }
                     else if (k.equals("OK")) {
-                        if (cfg.checkPin(which, pin.toString())) { closeSheet(); ok.run(); return; }
+                        String code = pin.toString();
+                        if (accept.test(code)) { closeSheet(); then.accept(code); return; }
                         dots.setText(Lang.s("wrong_pin")); pin.setLength(0); return;
                     } else if (pin.length() < 8) pin.append(k);
                     StringBuilder d = new StringBuilder(); for (int i = 0; i < pin.length(); i++) d.append('•'); dots.setText(d);

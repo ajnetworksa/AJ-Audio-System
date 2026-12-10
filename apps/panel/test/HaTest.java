@@ -38,6 +38,7 @@ public class HaTest {
                 o("entity_id", "cover.living_room_curtain", "area_id", "living_room", "platform", "zha"),
                 o("entity_id", "climate.living_ac", "area_id", "living_room", "platform", "tuya"),
                 o("entity_id", "scene.movie", "area_id", "living_room", "platform", "homeassistant"),
+                o("entity_id", "scene.welcome", "platform", "homeassistant", "labels", a("aj_show")),
                 o("entity_id", "sensor.living_temp", "area_id", "living_room", "platform", "zha"),
                 o("entity_id", "sensor.living_humidity", "area_id", "living_room", "platform", "zha"),
                 o("entity_id", "binary_sensor.garage_door", "area_id", "garage", "platform", "zha"),
@@ -193,7 +194,7 @@ public class HaTest {
         Thread.sleep(300);
         check(ha.connected, "connects + authenticates");
         check(ha.states.size() == 426, "get_states (fragmented, >64 KB, ping between fragments): " + ha.states.size());
-        check(ha.areas.length() == 4 && ha.devices.length() == 2 && ha.entities.length() == 13, "registries loaded");
+        check(ha.areas.length() == 4 && ha.devices.length() == 2 && ha.entities.length() == 14, "registries loaded");
         check("Riyadh".equals(ha.config.optString("location_name")), "get_config");
         check(ha.attrs("sensor.filler_3").optString("note").endsWith("ü"), "UTF-8 across frames");
         check(events.contains("status:null") && events.contains("states:null") && events.contains("registry:null") && events.contains("data:null"), "listener events " + events);
@@ -217,7 +218,8 @@ public class HaTest {
         List<String> fv = new ArrayList<>(); for (Dash.Tile t : d.favs) fv.add(t.id);
         System.out.println("favs " + fv);
         check(fv.size() == 8 && fv.get(0).equals("climate.living_ac") && fv.get(1).equals("light.living_room_ceiling") && fv.get(2).equals("scene.movie") && fv.get(3).equals("cover.living_room_curtain") && fv.get(4).equals("lock.front_door"), "auto Home tiles");
-        check(d.scenes.size() == 3, "scenes + scripts: " + d.scenes);
+        // 0.14: only scenes of a room + ones labelled "AJ show" (scene.welcome); script.goodnight has neither
+        check(d.scenes.size() == 2 && d.tiles.containsKey("script.goodnight") && !d.scenes.contains(d.tiles.get("script.goodnight")), "scenes page: rooms + AJ show label only: " + d.scenes);
         check(Dash.isOn(ha, d.tiles.get("climate.living_ac")) && Dash.isOn(ha, d.tiles.get("lock.front_door")), "isOn climate/lock");
 
         // overrides

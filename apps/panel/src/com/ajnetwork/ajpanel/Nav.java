@@ -156,7 +156,7 @@ public final class Nav {
         boolean bell = ha != null && ha.state(Dash.DOORBELL) != null && d.feat.doorStation;
         DoorApi api = hub == null ? null : hub.door;
         boolean talk = api != null && api.available && d.feat.intercom && api.allows("intercom");
-        return bell || talk;
+        return bell || talk || !HomeActivity.gates(d).isEmpty();
     }
 
     /** apps for the Apps page: everything with a launcher icon except Android's own tools (YouTube first) */

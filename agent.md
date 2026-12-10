@@ -58,6 +58,12 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
    - **bump the app version** whenever an app changes (panel: `versionName`/`versionCode` in its AndroidManifest; phone: `version:` in `pubspec.yaml`) – the version is in the release file name, so the owner can see which app is new
    - never commit tokens, passwords, keystores or logs (see `.gitignore`)
    - the owner pushes to GitHub; tell him when there are commits to push
+10. **Every UI change is checked on a real panel before it counts as done.** After building, install the APK on the panels
+   (`tools\deploy_ajpanel.bat` / `aj_tools`) – at least one big landscape panel and the 4" square one – open every screen you
+   touched (also in Arabic / right-to-left and in the pearl look) and look at it: a photo or `tools\panel_screenshots.bat`.
+   Check alignment (icons centred in their buttons, text not cut off, nothing overlapping), touch targets ≥ 44 dp, and that
+   the screen still works with no data (empty page text). Until that is done the change stays "FIX PENDING TEST" in bug.md /
+   "to check on the panels" in progress.md, and the commit says what was checked. A UI that was only compiled is not finished.
 
 ## 4. Key technical facts (learned the hard way)
 

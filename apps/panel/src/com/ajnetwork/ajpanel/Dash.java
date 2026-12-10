@@ -96,12 +96,15 @@ public class Dash {
         public String name;
         public final List<Tile> tiles = new ArrayList<>();
         /** temperature / humidity sensors and door/window/motion sensors of this room (header and status, not tiles) */
-        public final List<String> temps = new ArrayList<>(), hums = new ArrayList<>(), openings = new ArrayList<>(), motions = new ArrayList<>();
+        public final List<String> temps = new ArrayList<>(), hums = new ArrayList<>(), openings = new ArrayList<>(), motions = new ArrayList<>(),
+                safety = new ArrayList<>();
         /** HA camera entities of this room (CCTV & NVR Studio 1.5+ creates them, C12) */
         public final List<Tile> cameras = new ArrayList<>();
         Room(String id, String name) { this.id = id; this.name = name; }
     }
 
+    /** HA label "AJ show": a scene / script without a room still shows on the panels' Scenes page */
+    public static final String SHOW_LABEL = "aj_show";
     public final List<Room> rooms = new ArrayList<>();
     public final Map<String, Room> byId = new HashMap<>();
     public final List<Tile> scenes = new ArrayList<>(), climate = new ArrayList<>(), security = new ArrayList<>(), favs = new ArrayList<>(),
@@ -306,8 +309,8 @@ public class Dash {
             if (area.isEmpty() && device != null) area = s(device, "area_id");
             if (!area.isEmpty() && !areaName.containsKey(area)) area = "";
             String dc = s(attrs, "device_class");
+            Set<String> lb = new HashSet<>();
             if (!domain.equals("weather")) {
-                Set<String> lb = new HashSet<>();
                 labelsOf(r, lb); labelsOf(device, lb); labelsOf(areaObj.get(area), lb);
                 if (lb.contains("aj_hide")) continue;
                 if (d.restricted && !lb.contains(d.label) && !lb.contains("aj_all")) continue;
@@ -340,7 +343,7 @@ public class Dash {
                 else if (domain.equals("sensor") && dc.equals("humidity")) room.hums.add(id);
                 else if (domain.equals("binary_sensor") && isOpening(dc)) { room.openings.add(id); d.openings.add(id); }
                 else if (domain.equals("binary_sensor") && isMotion(dc)) room.motions.add(id);
-                else if (domain.equals("binary_sensor") && isSafety(dc)) d.safety.add(id);
+                else if (domain.equals("binary_sensor") && isSafety(dc)) { room.safety.add(id); d.safety.add(id); }
                 continue;
             }
             if (isNoise(id, s(attrs, "friendly_name"))) continue;
@@ -354,7 +357,12 @@ public class Dash {
             Tile t = new Tile(id, kind, name);
             t.area = area;
             d.tiles.put(id, t);
-            if (kind.equals(SCENE) || kind.equals(SCRIPT)) d.scenes.add(t);
+            // Scenes page (0.14): scenes/scripts of a room, plus ones with the HA label "AJ show" (aj_show) – not every
+            // scene of the house; restricted panels: also the ones labelled for this panel's user
+            if (kind.equals(SCENE) || kind.equals(SCRIPT)) {
+                boolean inRoom = !area.isEmpty() && !roomsHide.contains(area);
+                if (inRoom || lb.contains(SHOW_LABEL) || (d.restricted && lb.contains(d.label))) d.scenes.add(t);
+            }
             if (kind.equals(CLIMATE) || kind.equals(HEATER)) d.climate.add(t);
             if (kind.equals(LOCK) || kind.equals(ALARM) || kind.equals(GATE)) d.security.add(t);
             if (area.isEmpty() || roomsHide.contains(area)) { if (!kind.equals(SCENE) && !kind.equals(SCRIPT)) d.room("", "").tiles.add(t); continue; }

@@ -44,7 +44,8 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
     private int section = -1;
     private LinearLayout list, body;
     private ScrollView bodyScroll;
-    private TextView headerTitle, back;
+    private TextView headerTitle;
+    private View back;
     private final TextView[] rows = new TextView[SECTIONS.length];
     // live parts (Status, Diagnostics)
     private NowPlaying last;
@@ -74,11 +75,15 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         // header: ‹ back · title · version
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        back = Ui.text(this, Lang.ar ? "›" : "‹", 30, Ui.TEXT, false);
-        back.setGravity(Gravity.CENTER);
-        back.setBackground(Ui.round(this, Ui.BUTTON, 22));
-        back.setOnClickListener(v -> goBack());
-        head.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        // drawn arrow (a "‹" character sits high and to one side in most fonts – BUG-044), centred in a round button
+        FrameLayout bk = new FrameLayout(this);
+        bk.setBackground(Ui.round(this, Ui.BUTTON, 24));
+        bk.addView(new Glyph.V(this, Glyph.BACK, Ui.TEXT), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        bk.setClickable(true); Kit.pressable(bk);
+        bk.setContentDescription("Back");
+        bk.setOnClickListener(v -> goBack());
+        back = bk;
+        head.addView(back, new LinearLayout.LayoutParams(dp(46), dp(46)));
         headerTitle = Ui.text(this, Lang.s("settings"), sp(26), Ui.TEXT, true);
         headerTitle.setPaddingRelative(dp(14), 0, 0, 0);
         head.addView(headerTitle, new LinearLayout.LayoutParams(0, -2, 1));

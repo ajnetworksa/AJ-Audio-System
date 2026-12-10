@@ -142,6 +142,24 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## O. Dashboard pages reworked (AJ Panel 0.14.0, owner's photos 2026-12-10)
+- **Rooms:** each room card: name + temperature, a status line (lights on, AC on, doors open, motion; red card on smoke/leak),
+  count chips at the bottom (💡 2/6, ❄ on/off, curtains open/closed, doors ✓/n) and a **lights switch** at the bottom end:
+  all lights of the room on/off in one tap (lights only – plugs, AC, fans untouched). Tap anywhere else = the room.
+- **Scenes:** only scenes/scripts that belong to a room (whole home or this room), plus ones with the HA label **"AJ show"**
+  (`aj_show`) for scenes without a room; automations never. Later: Room Access "Scenes" column (O19, add-ons chat).
+- **Security:** alarm bar on top (shield, state, Arm away / Arm home / Night / Disarm – only what the alarm supports; code
+  pad when HA wants a code, else owner PIN); without an alarm: "All quiet" / "n open" + "No alarm system". Then **ALERTS**
+  (open doors/windows, smoke, gas, leak), **LOCKS**, **AREAS** (one line per room: doors x/y, motion, smoke OK, ✓/⚠; tap =
+  its sensors). Garage doors and gate relays moved to the Door page.
+- **Door:** **GATES** (garage doors, gate relays), **DOOR STATION** (a picture of each station, refreshed every 5 s; tap = full
+  screen live picture + **Talk** + Open buttons, closes after 3 min; a ring turns it into the normal ring popup), doors, last
+  visitors, panels.
+- **Apps:** vendor/system apps hidden by default (Factory Test, Upgrade, JdSmart, jdSkin, BMLauncher, Apps, Smart gateway,
+  Smart Access, AIS, ControlX Bridge, AirPlay Server, family album). Chip "Show hidden apps (n)" (owner PIN) shows them faded.
+  Long press an app: Open · Hide/Show · App info · Uninstall (not for system apps) – all but Open behind the owner PIN.
+- **Settings:** back button = drawn arrow, centred (BUG-044).
+
 ## N. Settings (AJ Panel 0.13.2)
 - Header: ‹ back · Settings · "AJ Panel <version>". Sections: **Status** (Music, Home Assistant, sync player, signed in as, music
   server, player id – live) · **Sign in** · **Home Assistant** (address, advanced token, this panel's room, dashboard as start

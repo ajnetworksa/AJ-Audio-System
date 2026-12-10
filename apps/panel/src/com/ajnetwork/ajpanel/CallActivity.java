@@ -48,6 +48,8 @@ public class CallActivity extends Activity {
     private static volatile JSONObject pendingIncoming;
     private String mode = DOOR, callId = "", peer = "", toId = "";
     private boolean talking, muted, connected;
+    /** opened from the Door page (0.14): live picture of the station + Talk, no ring; a real ring turns it into the popup */
+    private boolean viewOnly; private String viewStation = "";
     private android.webkit.WebView web;
     private int oldAudioMode = -99; private boolean oldSpeaker;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -64,6 +66,7 @@ public class CallActivity extends Activity {
         CallActivity a = cur;
         if (a != null && !a.isFinishing()) {
             if (!DOOR.equals(a.mode)) { Log.i("doorbell: ring while in a room call – not shown"); return; }
+            if (a.viewOnly && !a.talking) { a.viewOnly = false; a.shownPic = ""; }
             a.h.post(a::refresh); a.opened = System.currentTimeMillis(); if (a.ringer != null && !a.talking) a.ringer.restart(); return;
         }
         try { c.startActivity(new Intent(c, CallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
@@ -102,6 +105,12 @@ public class CallActivity extends Activity {
             default:
         }
     }
+    /** Door page → door station: watch it and talk, without a ring */
+    static void view(Context c, String stationId, String name) {
+        if (cur != null) return;
+        c.startActivity(new Intent(c, CallActivity.class).putExtra("mode", DOOR).putExtra("view", true)
+                .putExtra("station_id", stationId).putExtra("peer", name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
     /** call another panel (Door page → PANELS → Call) */
     static void callOut(Context c, String toId, String name) {
         if (cur != null) return;
@@ -120,6 +129,7 @@ public class CallActivity extends Activity {
         Intent in = getIntent();
         if (in.hasExtra("mode")) mode = in.getStringExtra("mode");
         callId = str(in.getStringExtra("call_id")); peer = str(in.getStringExtra("peer")); toId = str(in.getStringExtra("to_id"));
+        viewOnly = in.getBooleanExtra("view", false); viewStation = str(in.getStringExtra("station_id"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN
                 | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN);
@@ -127,7 +137,7 @@ public class CallActivity extends Activity {
         Nav.applyLook(cfg);
         build();
         ringer = new Ringer();
-        if (!OUT.equals(mode)) ringer.start();
+        if (!OUT.equals(mode) && !viewOnly) ringer.start();
         h.postDelayed(watch, 1000);
         // ask for the microphone while it rings, so it is there when answered; an outgoing call waits for the answer
         if (OUT.equals(mode)) withMic(this::startTalk); else if (!micGranted()) askMic();
@@ -231,7 +241,7 @@ public class CallActivity extends Activity {
 
     // ------------------------------------------------------------------ state
     JSONObject bellAttrs() { Ha a = ha(); return a == null ? new JSONObject() : a.attrs(Dash.DOORBELL); }
-    String stationId() { return bellAttrs().optString("station_id", ""); }
+    String stationId() { return viewOnly ? viewStation : bellAttrs().optString("station_id", ""); }
 
     void refresh() {
         Ha a = ha();
@@ -242,6 +252,18 @@ public class CallActivity extends Activity {
             if (title != null) title.setText(IN.equals(mode) && !talking ? peer + " " + Lang.s("incoming_call") : peer);
             if (statusOverride == null) status.setText(talking ? (connected ? Lang.s("talking") : OUT.equals(mode) && !connected ? Lang.s("calling") : Lang.s("connecting_call")) : Lang.s("intercom"));
             if (pic.getChildCount() == 0 || "door".equals(shownPic.split(":")[0])) { shownPic = "call"; pic.removeAllViews(); pic.addView(new Glyph.V(this, Glyph.INTERCOM, 0xFF3A3E46), new FrameLayout.LayoutParams(u(140), u(140), Gravity.CENTER)); }
+            buildButtons(at);
+            return;
+        }
+        if (viewOnly) {
+            if (title != null) title.setText(peer.isEmpty() ? Lang.s("doorbell") : peer);
+            if (statusOverride == null) status.setText(talking ? (connected ? Lang.s("talking") : Lang.s("connecting_call")) : Lang.s("live"));
+            if (!talking && !"view".equals(shownPic)) {
+                shownPic = "view"; pic.removeAllViews();
+                DoorApi api = api(); String sid = viewStation;
+                pic.addView(new Media.Still(this, CallActivity::ha, "door:" + sid, "", 1000).radius(24).from(() -> api == null ? null : api.doorSnapshot(sid)),
+                        new FrameLayout.LayoutParams(-1, -1));
+            }
             buildButtons(at);
             return;
         }
@@ -315,7 +337,8 @@ public class CallActivity extends Activity {
             return;
         }
         if (api != null && api.available && api.canTalk(stationId()))
-            addButton(pill(Glyph.PHONE, Lang.s("answer"), 0xFF1F7A3E, 0xFFFFFFFF, v -> answerDoor()));
+            addButton(viewOnly ? pill(Glyph.MIC, Lang.s("talk"), 0xFF1F7A3E, 0xFFFFFFFF, v -> { talking = true; refresh(); withMic(this::startTalk); })
+                    : pill(Glyph.PHONE, Lang.s("answer"), 0xFF1F7A3E, 0xFFFFFFFF, v -> answerDoor()));
         addButton(pill(Glyph.CLOSE, Lang.s("close_cmd"), 0xFF2A2D33, 0xFFF1F2F4, v -> close()));
     }
     static boolean apiAllowsDoor(DoorApi api, int n) {
@@ -475,7 +498,7 @@ public class CallActivity extends Activity {
         String sid = stationId(), id = callId;
         boolean wasTalking = talking;
         if (notify && api != null) new Thread(() -> {
-            if (DOOR.equals(mode)) { if (wasTalking) api.doorCall("hangup", sid); }
+            if (DOOR.equals(mode)) { if (wasTalking && !viewOnly) api.doorCall("hangup", sid); }
             else if (!id.isEmpty()) api.hangup(id, IN.equals(mode) && !wasTalking ? "rejected" : "user_hangup");
         }, "call-end").start();
         talking = false;
@@ -514,6 +537,7 @@ public class CallActivity extends Activity {
         // room calls: ring 45 s at most; an outgoing call that nobody answers is hung up
         if (!DOOR.equals(mode) && !connected && age0 > 45_000) { Log.i("intercom: no answer"); end(true); return; }
         if (inCall()) return;
+        if (viewOnly) { if (age0 > 3 * 60_000L) close(); return; }   // watching: 3 minutes at most
         JSONObject at = bellAttrs();
         Ha a = ha();
         String st = a == null ? "idle" : a.stateOf(Dash.DOORBELL);

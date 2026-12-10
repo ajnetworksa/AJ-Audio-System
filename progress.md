@@ -58,6 +58,16 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-10
+- **AJ Panel 0.14.0 – pages from the owner's photos (big landscape panel).** Rooms cards look finished (status line, count chips)
+  and have a lights switch per room; Scenes page shows only room scenes + label "AJ show"; Security = alarm bar (arm/disarm,
+  code pad) + alerts + locks + areas, gates moved to the Door page; Door page shows the door station any time (live picture +
+  Talk – before only when it rang, which is why "the intercom" seemed missing while Open worked); Apps hide vendor apps,
+  long press = hide / app info / uninstall; Settings back arrow centred (BUG-044). Owner decided: scenes "rooms + chosen",
+  security "alarm + areas", room switch "lights only", apps "hide vendor/system". JVM test passes, APK builds.
+  **To check on the panels** (new rule agent.md §3.10). Door station "Talk" without a ring needs the Intercom add-on to accept
+  `/door/webrtc` outside a call – if it refuses, O20 for the add-ons chat.
+
 ### 2026-12-08 (integration check)
 - **AJ Panel 0.13.4 – crash reason for AJ Netweb (BUG-043/FIX-041, C1).** `/api/info` adds `crash_info` (first 200 characters of the
   last crash, tokens blanked) next to the `crashed` flag, so platform alerts say why. INTEGRATION: C1 field, Ports row 8094 (AJ Music

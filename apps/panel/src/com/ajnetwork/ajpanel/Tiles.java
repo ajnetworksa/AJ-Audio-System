@@ -518,31 +518,102 @@ public final class Tiles {
         public final Dash.Room room;
         private final Dash dash; private final Host host; private final Runnable open;
         private final LinearGradient[] g = new LinearGradient[1]; private int gTop;
-        private final TextPaint name = paint(20, 0, MED), sub = paint(13, 0, REG), temp = paint(30, 0, LIGHT);
+        private final TextPaint name = paint(20, 0, MED), sub = paint(13, 0, REG), temp = paint(28, 0, LIGHT), chip = paint(13, 0, MED);
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private long optUntil; private boolean optOn;
         public RoomCard(Context c, Dash d, Dash.Room room, Host host, Runnable open) { super(c); this.dash = d; this.room = room; this.host = host; this.open = open; setContentDescription(room.name); }
-        @Override void onTap(String a, double v, float x, float y) { open.run(); }
+
+        private List<Dash.Tile> lights() {
+            List<Dash.Tile> l = new ArrayList<>();
+            for (Dash.Tile t : room.tiles) if (t.kind.equals(Dash.LIGHT) || t.kind.equals(Dash.DIMMER)) l.add(t);
+            return l;
+        }
+        private boolean lightsOn(Ha ha) { return System.currentTimeMillis() < optUntil ? optOn : dash.lightsOn(ha, room) > 0; }
+
+        /** the switch turns ALL lights of the room on or off (0.14); the rest of the card opens the room */
+        @Override void onTap(String a, double v, float x, float y) {
+            if ("lights".equals(a)) {
+                Ha ha = host.ha();
+                boolean on = !lightsOn(ha);
+                for (Dash.Tile t : lights()) if (!Dash.unavailable(ha, t)) host.act(t, on ? "on" : "off", 0);
+                optOn = on; optUntil = System.currentTimeMillis() + 4000; invalidate(); postInvalidateDelayed(4100);
+                return;
+            }
+            open.run();
+        }
+
         @Override protected void onDraw(Canvas c) {
             Ha ha = host.ha();
-            float W = getWidth(), H = getHeight(), pad = uf(20);
-            int on = dash.lightsOn(ha, room);
-            Skin.Tone tn = skin.tone(Dash.LIGHT, on > 0, false);
-            if (gTop != tn.top) { g[0] = null; gTop = tn.top; }
-            card(c, 0, 0, W, H, uf(26), tn.top, tn.bottom, g);
-            name.setColor(tn.text); sub.setColor(tn.sub); temp.setColor(tn.text);
+            float W = getWidth(), H = getHeight(), pad = uf(18);
+            List<Dash.Tile> lights = lights();
+            int on = 0, ac = 0, covers = 0;
+            for (Dash.Tile t : lights) if ("on".equals(ha.stateOf(t.id))) on++;
+            for (Dash.Tile t : room.tiles) {
+                if ((t.kind.equals(Dash.CLIMATE) || t.kind.equals(Dash.HEATER)) && Dash.isOn(ha, t)) ac++;
+                if (t.kind.equals(Dash.COVER) && Dash.isOn(ha, t)) covers++;
+            }
+            int open = 0, alarm = 0; boolean motion = false;
+            for (String id : room.openings) if ("on".equals(ha.stateOf(id))) open++;
+            for (String id : room.safety) if ("on".equals(ha.stateOf(id))) alarm++;
+            for (String id : room.motions) if ("on".equals(ha.stateOf(id))) motion = true;
+            boolean lit = System.currentTimeMillis() < optUntil ? optOn : on > 0;
+            Skin.Tone tn = skin.tone(Dash.LIGHT, lit, false);
+            int top = alarm > 0 ? skin.dangerBg : tn.top, bottom = alarm > 0 ? skin.dangerBg : tn.bottom;
+            if (gTop != top) { g[0] = null; gTop = top; }
+            card(c, 0, 0, W, H, uf(26), top, bottom, alarm > 0 ? null : g);
+            int text = alarm > 0 ? skin.danger : tn.text, subC = alarm > 0 ? skin.danger : tn.sub;
+            name.setColor(text); sub.setColor(subC); temp.setColor(text);
+            zones.clear();
+
+            // top: name · temperature (end)
             String tv = Dash.firstValue(ha, room.temps);
             float tw = 0;
-            if (!tv.isEmpty()) { try { tv = num(Double.parseDouble(tv)) + "°"; } catch (Exception ignored) { } tw = textEnd(c, tv, W, pad, pad + uf(26), temp); }
-            text(c, room.name.isEmpty() ? Lang.s("other") : room.name, W, pad, pad + uf(20), name, W - 2 * pad - tw - uf(8));
-            String s = on == 0 ? Lang.s("all_off") : on == 1 ? Lang.s("light_on") : Lang.f("lights_on", on);
-            text(c, s, W, pad, pad + uf(44), sub, W - 2 * pad);
-            // up to 6 device icons, lit when on
-            float d = uf(30), y = H - pad - d; int i = 0;
-            for (Dash.Tile t : room.tiles) {
-                if (i >= 6 || t.kind.equals(Dash.SCENE) || t.kind.equals(Dash.SCRIPT)) continue;
-                boolean lit = Dash.isOn(ha, t);
-                Glyph.draw(c, Glyph.forKind(t.kind, lit), Kit.x(W, pad + i * (d + uf(10)), d), y, d, lit ? tn.value : (skin.dark ? 0x66FFFFFF : 0x66000000));
-                i++;
+            if (!tv.isEmpty()) { try { tv = num(Double.parseDouble(tv)) + "°"; } catch (Exception ignored) { } tw = textEnd(c, tv, W, pad, pad + uf(24), temp) + uf(8); }
+            text(c, room.name.isEmpty() ? Lang.s("other") : room.name, W, pad, pad + uf(20), name, W - 2 * pad - tw);
+            // status line: what is going on in the room
+            StringBuilder sb = new StringBuilder();
+            if (alarm > 0) sb.append(Lang.s("alarm_chip"));
+            else if (!lights.isEmpty()) sb.append(on == 0 ? Lang.s("all_off") : on == 1 ? Lang.s("light_on") : Lang.f("lights_on", on));
+            if (ac > 0) sb.append(sb.length() > 0 ? " · " : "").append(Lang.s("ac_on"));
+            if (open > 0) sb.append(sb.length() > 0 ? " · " : "").append(Lang.f("n_open", open));
+            if (motion) sb.append(sb.length() > 0 ? " · " : "").append(Lang.s("detected"));
+            text(c, sb.toString(), W, pad, pad + uf(42), sub, W - 2 * pad);
+
+            // bottom start: small chips with counts (lights x/y, AC, curtains open, doors open)
+            float ch = uf(28), x = pad, y = H - pad - ch;
+            float swW = lights.isEmpty() ? 0 : uf(52), swH = uf(30);
+            float limit = W - pad - swW - uf(12);
+            int muted = skin.dark ? 0x26FFFFFF : 0x1A000000;
+            if (!lights.isEmpty()) x = chip(c, W, x, y, ch, limit, Glyph.BULB, on + "/" + lights.size(), on > 0 ? tn.value : subC, muted);
+            if (ac > 0 || hasKind(Dash.CLIMATE)) x = chip(c, W, x, y, ch, limit, Glyph.SNOW, ac > 0 ? Lang.s("on") : Lang.s("off"), ac > 0 ? text : subC, muted);
+            if (hasKind(Dash.COVER)) x = chip(c, W, x, y, ch, limit, Glyph.CURTAIN, covers > 0 ? Lang.s("open") : Lang.s("closed"), subC, muted);
+            if (!room.openings.isEmpty()) chip(c, W, x, y, ch, limit, Glyph.DOOR, open > 0 ? String.valueOf(open) : "✓", open > 0 ? skin.danger : subC, muted);
+
+            // bottom end: lights switch
+            if (!lights.isEmpty()) {
+                float x0 = Kit.x(W, W - pad - swW, swW), y0 = H - pad - swH - (ch - swH) / 2;
+                p.setColor(lit ? 0xFFFFFFFF : (skin.dark ? 0xFF4A4E56 : 0xFFD5DAE1));
+                r.set(x0, y0, x0 + swW, y0 + swH); c.drawRoundRect(r, swH / 2, swH / 2, p);
+                boolean knobEnd = rtl != lit;
+                p.setColor(lit ? (alarm > 0 ? skin.danger : tn.top) : 0xFFFFFFFF);
+                c.drawCircle(knobEnd ? x0 + swW - swH / 2 : x0 + swH / 2, y0 + swH / 2, swH / 2 - uf(3), p);
+                zone(W - pad - swW - uf(16), H - pad - swH - uf(22), W, H, "lights", 0);
             }
+        }
+        private boolean hasKind(String k) { for (Dash.Tile t : room.tiles) if (t.kind.equals(k)) return true; return false; }
+        /** a rounded count chip; returns where the next one starts (LTR units), nothing drawn past limit */
+        private float chip(Canvas c, float W, float x, float y, float h, float limit, int glyph, String label, int fg, int bg) {
+            chip.setColor(fg);
+            float gw = h * 0.6f, w = uf(10) + gw + uf(6) + chip.measureText(label) + uf(12);
+            if (x + w > limit) return x;
+            float l = Kit.x(W, x, w);
+            p.setColor(bg); r.set(l, y, l + w, y + h); c.drawRoundRect(r, h / 2, h / 2, p);
+            float gx = rtl ? l + w - uf(10) - gw : l + uf(10);
+            Glyph.draw(c, glyph, gx, y + (h - gw) / 2, gw, fg);
+            float tx = rtl ? gx - uf(6) - chip.measureText(label) : gx + gw + uf(6);
+            c.drawText(label, tx, y + h * 0.68f, chip);
+            return x + w + uf(8);
         }
     }
 
@@ -551,8 +622,12 @@ public final class Tiles {
         private final android.graphics.drawable.Drawable icon; private final String label; private final Runnable open;
         private final LinearGradient[] g = new LinearGradient[1];
         private final TextPaint name = paint(15, 0, MED);
+        private Runnable more; private boolean hidden;
         public AppTile(Context c, android.graphics.drawable.Drawable icon, String label, Runnable open) { super(c); this.icon = icon; this.label = label; this.open = open; setContentDescription(label); }
+        /** long press = app menu; hidden = shown faded (only while "show hidden" is on) */
+        public AppTile more(Runnable r, boolean hidden) { more = r; this.hidden = hidden; setAlpha(hidden ? 0.45f : 1f); return this; }
         @Override void onTap(String a, double v, float x, float y) { open.run(); }
+        @Override void onLong() { if (more != null) more.run(); }
         @Override protected void onDraw(Canvas c) {
             float W = getWidth(), H = getHeight(), d = Math.min(uf(76), H * 0.5f);
             card(c, 0, 0, W, H, uf(26), skin.card0, skin.card1, g);
@@ -560,6 +635,28 @@ public final class Tiles {
             name.setColor(skin.text);
             CharSequence t = android.text.TextUtils.ellipsize(label, name, W - uf(24), android.text.TextUtils.TruncateAt.END);
             c.drawText(t, 0, t.length(), (W - name.measureText(t, 0, t.length())) / 2, H - uf(22), name);
+        }
+    }
+
+    // =================================================================================== security area line (0.14)
+    /** an area on the Security page: name, summary, ✓ or ⚠ at the end; value() = {summary, alert?} */
+    public static class ZoneTile extends View {
+        private final String title; private final java.util.function.Supplier<Object[]> value;
+        private final LinearGradient[] g = new LinearGradient[1];
+        private final TextPaint t1 = paint(17, 0, MED), t2 = paint(14, 0, REG);
+        public ZoneTile(Context c, String title, java.util.function.Supplier<Object[]> value) {
+            super(c); this.title = title; this.value = value; setClickable(true); Kit.pressable(this); setContentDescription(title);
+        }
+        @Override protected void onDraw(Canvas c) {
+            float W = getWidth(), H = getHeight(), pad = uf(18);
+            Object[] v = value.get();
+            boolean al = Boolean.TRUE.equals(v[1]);
+            card(c, 0, 0, W, H, uf(20), al ? skin.dangerBg : skin.card0, al ? skin.dangerBg : skin.card1, al ? null : g);
+            float d = uf(26);
+            Glyph.draw(c, al ? Glyph.ALERT : Glyph.CHECK, Kit.x(W, W - pad - d, d), (H - d) / 2, d, al ? skin.danger : (skin.dark ? 0xFF7FD45A : 0xFF2E7D4F));
+            t1.setColor(al ? skin.danger : skin.text); t2.setColor(al ? skin.danger : skin.sub);
+            text(c, title, W, pad, H / 2 - uf(4), t1, W - 2 * pad - d - uf(10));
+            text(c, String.valueOf(v[0]), W, pad, H / 2 + uf(18), t2, W - 2 * pad - d - uf(10));
         }
     }
 
