@@ -1071,7 +1071,13 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                     card.addView(f, new LinearLayout.LayoutParams(-1, u(76)));
                     refresh = () -> f.set(a.attrs(t.id).optInt("current_position", 0));
                 }
-                card.addView(buttons(new String[]{Lang.s("open_cmd"), Lang.s("stop"), Lang.s("close_cmd")}, i -> act(t, i == 0 ? "open" : i == 1 ? "stop" : "close", 0)));
+                View cb = buttons(new String[]{Lang.s("open_cmd"), Lang.s("stop"), Lang.s("close_cmd")}, i -> { if (Dash.coverAllowed(ha(), t)[i]) act(t, i == 0 ? "open" : i == 1 ? "stop" : "close", 0); });
+                card.addView(cb);
+                // open / stop / close only when they make sense (0.16.1): greyed otherwise, updated live
+                Runnable grey = () -> { boolean[] ok = Dash.coverAllowed(ha(), t); for (int i = 0; i < 3 && i < ((LinearLayout) cb).getChildCount(); i++) ((LinearLayout) cb).getChildAt(i).setAlpha(ok[i] ? 1f : 0.35f); };
+                grey.run();
+                Runnable prev = refresh;
+                refresh = () -> { if (prev != null) prev.run(); grey.run(); };
                 break;
             }
             case Dash.CLIMATE: case Dash.HEATER: {

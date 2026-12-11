@@ -87,6 +87,8 @@ public final class Lang {
         t("lights_on", "%d lights on", "%d أضواء مضاءة");
         t("light_on", "1 light on", "ضوء واحد مضاء");
         t("all_off", "All lights off", "كل الأضواء مطفأة");
+        t("all_off_sw", "All off", "الكل مطفأ");
+        t("n_on", "%d on", "%d يعمل");
         t("k_color_light", "Colour light", "إضاءة ملونة");
         t("colour", "COLOUR", "اللون");
         t("white", "WHITE  ·  warm ↔ cool", "أبيض · دافئ ↔ بارد");

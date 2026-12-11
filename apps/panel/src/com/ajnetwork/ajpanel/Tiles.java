@@ -111,6 +111,7 @@ public final class Tiles {
             if (a != null) {
                 if (a.equals("brightness")) { float W = getWidth(), pad = uf(18); double pc = Math.max(1, Math.min(100, ((rtl ? W - x : x) - pad) * 100 / (W - 2 * pad))); host.act(t, "brightness", pc); optimistic(true); return; }
                 if (a.equals("toggle")) { optimistic(!on()); host.act(t, "toggle", 0); return; }
+                if (a.equals("none")) return;
                 host.act(t, a, v); invalidate(); return;
             }
             switch (k) {
@@ -260,11 +261,14 @@ public final class Tiles {
                     String[] lab = {Lang.s("open_cmd"), Lang.s("stop"), Lang.s("close_cmd")}, act = {"open", "stop", "close"};
                     float gap = uf(6), bw = (W - 2 * pad - 2 * gap) / 3;
                     small.setColor(tn.text);
+                    boolean[] ok = Dash.coverAllowed(ha, t);
                     for (int i = 0; i < 3; i++) {
                         float lx = pad + i * (bw + gap), x0 = Kit.x(W, lx, bw);
-                        p.setColor(tn.btn); r.set(x0, by, x0 + bw, by + bh); c.drawRoundRect(r, bh / 2, bh / 2, p);
+                        p.setColor(tn.btn); p.setAlpha(ok[i] ? 255 : 90); r.set(x0, by, x0 + bw, by + bh); c.drawRoundRect(r, bh / 2, bh / 2, p); p.setAlpha(255);
+                        small.setAlpha(ok[i] ? 255 : 90);
                         float tw = small.measureText(lab[i]); c.drawText(lab[i], x0 + (bw - tw) / 2, by + bh * 0.66f, small);
-                        zone(lx, by - uf(8), lx + bw, H, act[i], 0);
+                        small.setAlpha(255);
+                        zone(lx, by - uf(8), lx + bw, H, ok[i] ? act[i] : "none", 0);   // greyed button: nothing happens
                     }
                     break;
                 }
@@ -601,12 +605,16 @@ public final class Tiles {
         private long optUntil; private boolean optOn;
         public RoomCard(Context c, Dash d, Dash.Room room, Host host, Runnable open) { super(c); this.dash = d; this.room = room; this.host = host; this.open = open; setContentDescription(room.name); }
 
+        /** what the card switch controls: the room's lights; a room without lights (only wall switches, e.g. "L1", "L2") – its switches */
+        private boolean switchesOnly() { for (Dash.Tile t : room.tiles) if (t.kind.equals(Dash.LIGHT) || t.kind.equals(Dash.DIMMER)) return false; return true; }
         private List<Dash.Tile> lights() {
             List<Dash.Tile> l = new ArrayList<>();
-            for (Dash.Tile t : room.tiles) if (t.kind.equals(Dash.LIGHT) || t.kind.equals(Dash.DIMMER)) l.add(t);
+            boolean sw = switchesOnly();
+            for (Dash.Tile t : room.tiles) if (sw ? t.kind.equals(Dash.SWITCH) : (t.kind.equals(Dash.LIGHT) || t.kind.equals(Dash.DIMMER))) l.add(t);
             return l;
         }
-        private boolean lightsOn(Ha ha) { return System.currentTimeMillis() < optUntil ? optOn : dash.lightsOn(ha, room) > 0; }
+        private int onCount(Ha ha) { int n = 0; for (Dash.Tile t : lights()) if ("on".equals(ha.stateOf(t.id))) n++; return n; }
+        private boolean lightsOn(Ha ha) { return System.currentTimeMillis() < optUntil ? optOn : onCount(ha) > 0; }
 
         /** the switch turns ALL lights of the room on or off (0.14); the rest of the card opens the room */
         private Runnable edit;
@@ -654,6 +662,7 @@ public final class Tiles {
             // status line: what is going on in the room
             StringBuilder sb = new StringBuilder();
             if (alarm > 0) sb.append(Lang.s("alarm_chip"));
+            else if (!lights.isEmpty() && switchesOnly()) sb.append(on == 0 ? Lang.s("all_off_sw") : Lang.f("n_on", on));
             else if (!lights.isEmpty()) sb.append(on == 0 ? Lang.s("all_off") : on == 1 ? Lang.s("light_on") : Lang.f("lights_on", on));
             if (ac > 0) sb.append(sb.length() > 0 ? " · " : "").append(Lang.s("ac_on"));
             if (open > 0) sb.append(sb.length() > 0 ? " · " : "").append(Lang.f("n_open", open));
@@ -665,7 +674,11 @@ public final class Tiles {
             float swW = lights.isEmpty() ? 0 : uf(52), swH = uf(30);
             float limit = W - pad - swW - uf(12);
             int muted = skin.dark ? 0x26FFFFFF : 0x1A000000;
-            if (!lights.isEmpty()) x = chip(c, W, x, y, ch, limit, Glyph.BULB, on + "/" + lights.size(), on > 0 ? tn.value : subC, muted);
+            boolean sw = switchesOnly();
+            if (!lights.isEmpty()) x = chip(c, W, x, y, ch, limit, sw ? Glyph.POWER : Glyph.BULB, on + "/" + lights.size(), on > 0 ? tn.value : subC, muted);
+            int gates = 0, gatesOpen = 0;
+            for (Dash.Tile t : room.tiles) if (t.kind.equals(Dash.GATE) && t.domain().equals("cover")) { gates++; if (Dash.isOn(ha, t)) gatesOpen++; }
+            if (gates > 0) x = chip(c, W, x, y, ch, limit, Glyph.DOOR, Lang.s(gatesOpen > 0 ? "open" : "closed"), gatesOpen > 0 ? skin.danger : subC, muted);
             if (ac > 0 || hasKind(Dash.CLIMATE)) x = chip(c, W, x, y, ch, limit, Glyph.SNOW, ac > 0 ? Lang.s("on") : Lang.s("off"), ac > 0 ? text : subC, muted);
             if (hasKind(Dash.COVER)) x = chip(c, W, x, y, ch, limit, Glyph.CURTAIN, covers > 0 ? Lang.s("open") : Lang.s("closed"), subC, muted);
             if (!room.openings.isEmpty()) chip(c, W, x, y, ch, limit, Glyph.DOOR, open > 0 ? String.valueOf(open) : "✓", open > 0 ? skin.danger : subC, muted);

@@ -201,6 +201,18 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-045
+**BUG-047 – rooms with only switches / a garage door**
+- A room without lights: the card's switch and count chip use its on/off switches (power icon, "2 on" / "All off").
+- Garage doors (gate covers) get a chip "Open" (red) / "Closed".
+- Names: separators left after removing the room name are dropped ("Backyard_2 L1" → "2 L1").
+
+## FIX-044
+**BUG-046 – cover buttons follow the state**
+- `Dash.coverAllowed()`: Open not when fully open (position 100 or state open without position) or opening; Close not when
+  fully closed or closing; Stop only while opening/closing. Unavailable/unknown: all three (so a stuck door can be tried).
+- Card: unavailable buttons drawn faded and do nothing; long-press sheet: same, updated live while the door moves.
+
 ## FIX-043
 **BUG-045 – faster cameras**
 - Stills ask Home Assistant for a picture the size of the card (`/api/camera_proxy/<id>?width=<px>`, HA resizes) – tens of kB

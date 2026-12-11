@@ -58,6 +58,11 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-11
+- **AJ Panel 0.16.1** (owner's photos): garage door / curtain buttons follow the state – Open greyed when open, Close when
+  closed, Stop only while moving (BUG-046); rooms with only wall switches get the card switch + count, garage doors a chip,
+  "_2 L1" → "2 L1" (BUG-047). **To check on the panels.**
+
 ### 2026-12-10 (evening)
 - **AJ Panel 0.16.0** – dimmer card redesigned with a vertical brightness bar (drag), colour lights show their colour; light
   sheet gets colour (hue bar + quick colours) and white temperature; cameras faster (HA-resized stills, cached last picture,

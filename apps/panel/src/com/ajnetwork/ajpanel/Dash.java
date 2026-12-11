@@ -425,7 +425,7 @@ public class Dash {
         String n = friendly == null || friendly.trim().isEmpty() ? id.substring(id.indexOf('.') + 1).replace('_', ' ') : friendly.trim();
         if (room != null && !room.isEmpty() && n.length() > room.length() + 1 && n.toLowerCase(Locale.ROOT).startsWith(room.toLowerCase(Locale.ROOT))) {
             String rest = n.substring(room.length()).trim();
-            if (rest.startsWith("-") || rest.startsWith("·")) rest = rest.substring(1).trim();
+            rest = rest.replaceAll("^[-·_:|]+", "").trim();   // "Backyard_2 L1" → "2 L1" (was "_2 L1")
             if (!rest.isEmpty()) n = Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
         }
         return n;
@@ -470,6 +470,20 @@ public class Dash {
         for (Tile t : r == null ? new ArrayList<>(tiles.values()) : r.tiles)
             if ((t.kind.equals(LIGHT) || t.kind.equals(DIMMER)) && "on".equals(ha.stateOf(t.id))) n++;
         return n;
+    }
+    /**
+     * Which cover buttons make sense now (0.16.1): {open, stop, close}. Open not when fully open or already opening,
+     * Close not when fully closed or already closing, Stop only while it moves.
+     */
+    public static boolean[] coverAllowed(Ha ha, Tile t) {
+        String st = ha.stateOf(t.id);
+        JSONObject a = ha.attrs(t.id);
+        int pos = a.has("current_position") && !a.isNull("current_position") ? a.optInt("current_position", -1) : -1;
+        boolean opening = st.equals("opening"), closing = st.equals("closing"), moving = opening || closing;
+        boolean fullyOpen = pos >= 0 ? pos >= 100 : st.equals("open");
+        boolean fullyClosed = pos >= 0 ? pos <= 0 : st.equals("closed");
+        if (st.equals("unavailable") || st.equals("unknown")) return new boolean[]{true, true, true};
+        return new boolean[]{!opening && !fullyOpen, moving, !closing && !fullyClosed};
     }
     /** light supports colour (hs / rgb / xy …) or colour temperature (HA supported_color_modes) */
     public static boolean hasColor(JSONObject a) { return modes(a).matches(".*\\b(hs|rgb|rgbw|rgbww|xy)\\b.*"); }
