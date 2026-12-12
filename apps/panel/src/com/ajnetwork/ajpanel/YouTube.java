@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
  * YouTube links → Music Assistant (INTEGRATION.md C16). A video shared from the YouTube app (or pasted into Music search)
  * plays through Music Assistant's YouTube Music provider: the same video id works on YouTube Music, so every room plays
  * it in sync as normal music – no screen capture, light on the panel, works on Android 8.1 panels too.
- * Needs the YouTube Music provider set up in Music Assistant (youtube.md); without it Music Assistant answers with an error.
+ * Needs the YouTube Music provider set up in Music Assistant (docs/youtube.md); without it Music Assistant answers with an error.
  *
  * <p>Pure Java (no Android classes) so the JVM test can check it.</p>
  */

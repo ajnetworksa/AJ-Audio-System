@@ -1,21 +1,27 @@
 # agent.md — Rules and context for anyone (human or AI agent) working on this project
 
-Read this file first, then `goal.md`, then the top of `progress.md`.
+Read this file first, then `docs/goal.md`, then the top of `docs/progress.md`.
 
 ## 1. Repository layout
 
 ```
 AJ-Audio-System/
-├── goal.md            what we build, requirements, non-goals
-├── agent.md           this file — rules & context
-├── process.md         how we build, test, release, document
-├── progress.md        dated log of what was done + current status + next steps
-├── bug.md             every bug found (BUG-###), status open/fixed/wontfix
-├── bug_fix.md         how each bug was fixed (FIX-### ↔ BUG-###)
-├── troubleshoot.md    how to collect logs, read them, what each message means
-├── ui.md              screens & behaviour of phone app and panel app
+├── agent.md           this file — rules & context (read first)
+├── CLAUDE.md, README.md, CHANGELOG.md, NOTICE.md, LICENSE
+├── docs/
+│   ├── goal.md            what we build, requirements, non-goals
+│   ├── process.md         how we build, test, release, document
+│   ├── progress.md        dated log of what was done + current status + next steps
+│   ├── bug.md             every bug found (BUG-###), status open/fixed/wontfix
+│   ├── bug_fix.md         how each bug was fixed (FIX-### ↔ BUG-###)
+│   ├── troubleshoot.md    how to collect logs, read them, what each message means
+│   ├── ui.md              screens & behaviour of phone app and panel app
+│   ├── customer-videos.md customer how-to videos (rule 11)
+│   └── youtube.md, zigbee.md, roadmap.md
 ├── apps/
 │   ├── panel/           AJ Panel — runs on every panel (Android 8.1+, armv7 + arm64)
+│   ├── phone-flutter/   AJ Audio Client (Android + iPhone)
+│   ├── setup-flutter/   AJ Audio Installer
 │   └── zigbee-survey/   AJ Zigbee Survey — phone app: USB Zigbee coordinator survey + PDF report
 ├── server/
 │   ├── ha-addon/aj_music_assistant/aj/  the ONLY copy of our MA providers (ajsnap fork of snapcast, ajcast)
@@ -44,8 +50,8 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
 2. **No root required.** Everything must install with `adb install` / sideload. Don't depend on system signatures.
 3. Panels are **32-bit on Judian** → every native lib must ship `armeabi-v7a`; Java-only preferred.
 4. Every install on DSPPA may trigger **Play Protect** ("Unsafe app blocked") → target SDK ≥ 29 and tell the user to tap *More details → Install anyway*.
-5. Before changing anything on a panel: **back up** the affected app/data (see process.md §4).
-6. Every bug you find → `bug.md` (new BUG id). Every fix → `bug_fix.md` with the same id. Update `progress.md` at the end of each work session.
+5. Before changing anything on a panel: **back up** the affected app/data (see docs/process.md §4).
+6. Every bug you find → `docs/bug.md` (new BUG id). Every fix → `docs/bug_fix.md` with the same id. Update `docs/progress.md` at the end of each work session.
 7. Don't guess API shapes: Music Assistant publishes its command list at `GET http://<ma>:8095/api-docs/commands.json` (copy in `New folder\logs25\commands.json`).
 8. Keep the panel app **one APK for all panels**; device differences go in a capability table (zones, audio streams, YJY/Judian services) detected at runtime.
 9. **Commit after every piece of work** – every change, fix, build, new script or doc update gets its own git commit right away, so the history shows *what* was done and *when*:
@@ -55,7 +61,7 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
    - mention the bug/decision id when there is one (`FIX-020`, `D-013`)
    - the subject line goes straight into the release changelog → write it for the owner, not for the code
    - add `[major]` to the subject for a big new feature (→ next minor version, e.g. v0.4.0), `[breaking]` when panels/phones must be reinstalled or reconfigured (→ v1.0.0); otherwise the release is a patch (v0.3.1). See `CHANGELOG.md`
-   - commit releases (`*/releases/*.apk`) together with the source change that produced them
+   - never commit APKs/IPAs – CI builds them and they live only in GitHub Releases (`*.apk` is in `.gitignore`)
    - **bump the app version** whenever an app changes (panel: `versionName`/`versionCode` in its AndroidManifest; phone: `version:` in `pubspec.yaml`) – the version is in the release file name, so the owner can see which app is new
    - never commit tokens, passwords, keystores or logs (see `.gitignore`)
    - the owner pushes to GitHub; tell him when there are commits to push
@@ -63,10 +69,10 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
    (`tools\deploy_ajpanel.bat` / `aj_tools`) – at least one big landscape panel and the 4" square one – open every screen you
    touched (also in Arabic / right-to-left and in the pearl look) and look at it: a photo or `tools\panel_screenshots.bat`.
    Check alignment (icons centred in their buttons, text not cut off, nothing overlapping), touch targets ≥ 44 dp, and that
-   the screen still works with no data (empty page text). Until that is done the change stays "FIX PENDING TEST" in bug.md /
-   "to check on the panels" in progress.md, and the commit says what was checked. A UI that was only compiled is not finished.
+   the screen still works with no data (empty page text). Until that is done the change stays "FIX PENDING TEST" in docs/bug.md /
+   "to check on the panels" in docs/progress.md, and the commit says what was checked. A UI that was only compiled is not finished.
 11. **Customer videos stay current.** Every change a customer sees or has to do (new/renamed screen, button, setting, step
-   on the panel, phone app or server) adds or updates its row in `customer-videos.md` in the same commit and marks videos
+   on the panel, phone app or server) adds or updates its row in `docs/customer-videos.md` in the same commit and marks videos
    whose steps changed `RE-RECORD`. A customer-visible feature without its video row is not finished.
 
 ## 4. Key technical facts (learned the hard way)
@@ -77,11 +83,11 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
 - **YJY player (DM938T)** AIDL `com.yjy.musicplayer.IMusicplayerInterface` via action `com.yjy.musicplayer.ACTION.musicplayerAidl`, 4 zones; zone volume streams on U6/PX30: zone1 MUSIC(3), zone2 NOTIFICATION(5), zone3 ALARM(4), zone4 NOTIFICATION(5).
 - **Control X (Auxdio) protocol**: UDP 40188 (device), broadcast 40189, multicast 234.1.1.1; frame `cmd(2) seq model/devID lang zone room len payload xor`. Full table in Project doc `yjy-controlx-bridge-plan.md`.
 - **Network**: panels must reach the server over a **wired** server address; the Pi's Wi-Fi caused 0.6–13 s stalls (BUG-009).
-- **Google Cast / Android Media Output**: impossible without Google certification (see goal.md §4).
+- **Google Cast / Android Media Output**: impossible without Google certification (see docs/goal.md §4).
 
 ## 5. Build toolchain (no Gradle needed)
 
-See process.md §2. Cloud: `javac -source 8 -target 8` against `android.jar` + `core-lambda-stubs.jar` → `d8` → `aapt2 link` (from apktool jar) → add `classes.dex` → `uber-apk-signer`. SDK jars come from the owner's PC SDK (build-tools 35.0.0, platform android-35).
+See docs/process.md §2. Cloud: `javac -source 8 -target 8` against `android.jar` + `core-lambda-stubs.jar` → `d8` → `aapt2 link` (from apktool jar) → add `classes.dex` → `uber-apk-signer`. SDK jars come from the owner's PC SDK (build-tools 35.0.0, platform android-35).
 
 ## 6. Communication with the owner
 

@@ -30,7 +30,7 @@ import java.util.Set;
 import static com.ajnetwork.ajpanel.Theme.*;
 
 /**
- * AJ Panel v2 screen (ui.md §F, D-019) – a calm, Sonos-like music player for the wall:
+ * AJ Panel v2 screen (docs/ui.md §F, D-019) – a calm, Sonos-like music player for the wall:
  *  rail         clock · Playing · Rooms · Settings
  *  PLAYING      big cover · song · who/what · transport · room or group volume · Group / Take a break
  *               idle: big clock + "playing elsewhere" with one-tap Join

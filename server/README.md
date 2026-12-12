@@ -48,4 +48,4 @@ Data in `server/docker/data`. Then step 5 above.
 ## On every MA update
 1. Bump `2.10.9` in: `docker/Dockerfile`, `docker/docker-compose.yml`, `ha-addon/aj_music_assistant/build.yaml`, `config.yaml` (`version: "<ma>-ajN"`).
 2. Diff upstream snapcast between the old and the new MA tag (`tools/upstream_snapcast_diff.sh <old> <new>`); port fixes into `aj/ajsnap/`; update `aj/UPSTREAM_COMMIT.txt`.
-3. Rebuild, run the test checklist in `process.md`.
+3. Rebuild, run the test checklist in `../docs/process.md`.

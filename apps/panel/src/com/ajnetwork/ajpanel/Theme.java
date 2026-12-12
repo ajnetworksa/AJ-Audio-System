@@ -23,7 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * AJ Panel look (D-019, ui.md §F) in the AJ Network Solutions brand (D-021): calm navy-black, Sonos-like,
+ * AJ Panel look (D-019, docs/ui.md §F) in the AJ Network Solutions brand (D-021): calm navy-black, Sonos-like,
  * logo green for primary actions / live state, album art carries the rest of the colour. Icons are drawn vectors.
  */
 public final class Theme {

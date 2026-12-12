@@ -12,7 +12,7 @@ import android.content.SharedPreferences;
  *      [--es engine oboe|opensl] [--ei latency 0] [--ez overlay true] [--ez player true] [--es ma_player_id <id>]
  *      [--es host_id_default ajpanel_<mac>]   (player id, only if the panel has none yet)
  *      [--ez zigbee_bridge true|false] [--ei zigbee_port 6638] [--es zigbee_allow <HA ip>|any|ha]
- *      [--ei zigbee_baud 115200] [--es zigbee_flow rtscts|none]   (TEST, see zigbee.md; none = only while flashing)
+ *      [--ei zigbee_baud 115200] [--es zigbee_flow rtscts|none]   (TEST, see docs/zigbee.md; none = only while flashing)
  *      [--es ha_url http://192.168.8.5:8123] [--es ha_token <HA long-lived token>] [--ez dashboard true]
  *      [--es look auto|graphite|pearl] [--es lang en|ar] [--es owner_en "Al Rashid"] [--ez owner_show true] [--ei saver_min 3]
  *      [--es area living_room] [--es pin_owner 1234] [--es pin_installer 987654]   (dashboard, see HomeActivity)

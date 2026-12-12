@@ -1,6 +1,6 @@
 # Instructions for AI assistants
 
-Read [agent.md](agent.md) first (rules, devices, how we work), then [goal.md](goal.md) and the top of [progress.md](progress.md).
+Read [agent.md](agent.md) first (rules, devices, how we work), then [docs/goal.md](docs/goal.md) and the top of [docs/progress.md](docs/progress.md).
 
 @agent.md
 

@@ -1,0 +1,24 @@
+AJ Audio System (AJ Panel, AJ Audio Client, AJ Audio Installer, AJ Music Assistant) - Proprietary Licence
+
+Copyright (c) 2026 AJ Network Solutions. All rights reserved.
+
+This repository and everything in it (the AJ Panel wall-panel app, the AJ Audio Client and AJ Audio Installer phone
+apps, AJ Zigbee Survey, the AJ Music Assistant add-on and providers, documentation and tools) is proprietary software
+of AJ Network Solutions. It is not open source.
+
+1. Use. The software may only be installed and used on panels, phones and Home Assistant / Music Assistant
+   installations set up by AJ Network Solutions or an installer authorised by AJ Network Solutions in writing.
+2. Restrictions. Without prior written permission from AJ Network Solutions you may not copy, redistribute, publish,
+   sell, sublicense, modify, translate, reverse engineer, or remove or work around any licence check of the software,
+   or use it to provide services to third parties.
+3. Ownership. The software is licensed, not sold. AJ Network Solutions keeps all rights, title and interest, including
+   all intellectual property rights.
+4. Termination. The right to use the software ends automatically if these terms are broken.
+5. No warranty. The software is provided "as is", without warranty of any kind. To the extent the law allows,
+   AJ Network Solutions is not liable for any damages arising from its use.
+
+Third-party components keep their own licences and are listed in NOTICE.md - for example the Music Assistant code the
+ajsnap / ajcast providers are based on (Apache-2.0, server/ha-addon/aj_music_assistant/aj/LICENSE-music-assistant) and
+snapclient used by AJ Panel. Their terms apply to those components only.
+
+Contact AJ Network Solutions for licensing.

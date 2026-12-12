@@ -1,5 +1,5 @@
 # zigbee_fw.ps1 - TEST: change the Zigbee radio firmware of ONE Judian panel (for Zigbee2MQTT), with backups and a way back.
-# Read zigbee.md "Radio firmware change" first. Test panel: S10A_EN 192.168.8.60 (a spare, not the X8/P8 in daily use).
+# Read docs/zigbee.md "Radio firmware change" first. Test panel: S10A_EN 192.168.8.60 (a spare, not the X8/P8 in daily use).
 #
 #   zigbee_fw.bat                       = -probe. READ ONLY on the radio: backs up the radio's Zigbee network again,
 #                                         identifies the radio (EZSP/stack version, board, IEEE, BOOTLOADER yes/no) and
@@ -7,7 +7,7 @@
 #   zigbee_fw.bat -flash <file.gbl>     WRITES the radio: probe + backup first, asks you to type FLASH, then flashes the
 #                                         .gbl through the radio's own bootloader (over AJ Panel's bridge, port 6638).
 #                                         The bootloader itself is never touched, so another .gbl can always be flashed
-#                                         as long as the new firmware answers on the serial line (see zigbee.md).
+#                                         as long as the new firmware answers on the serial line (see docs/zigbee.md).
 #   zigbee_fw.bat -revert <file.gbl>    same as -flash, for going back (older EZSP v7 / Tuya image), then tells you how
 #                                         to give the radio back to the Judian gateway (zigbee_test.bat -off)
 #   zigbee_fw.bat -restorenet           WRITES the radio's network settings: puts the last zigbee_network.json back
@@ -189,4 +189,4 @@ if ((Get-Content (Join-Path $after "radio_probe.txt") -Raw) -notmatch "EZSP prot
 }
 Write-Host "`nDone - the radio runs the new firmware (see $after\radio_probe.txt)." -ForegroundColor Green
 if ($revert) { Write-Host "To give the radio back to the Judian gateway / Smart Life: zigbee_test.bat -off" }
-else { Write-Host "Next: zigbee_fw.bat -restorenet (keep the old network) or set up Zigbee2MQTT as in zigbee.md." }
+else { Write-Host "Next: zigbee_fw.bat -restorenet (keep the old network) or set up Zigbee2MQTT as in docs/zigbee.md." }

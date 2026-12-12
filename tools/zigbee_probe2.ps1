@@ -1,4 +1,4 @@
-# zigbee_probe2.ps1 - step 2 for the Judian panels' Zigbee radio (see zigbee.md).
+# zigbee_probe2.ps1 - step 2 for the Judian panels' Zigbee radio (see docs/zigbee.md).
 # READ ONLY on the panel: copies the Judian Zigbee gateway app (JdZigbee) to the PC and reads how /dev/ttyS3 is set up.
 # With -restart it ALSO reboots the panel once (about 1-2 min, nothing is deleted) to capture the Zigbee
 # gateway's start-up log (radio firmware / protocol / speed).

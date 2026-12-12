@@ -5,13 +5,13 @@ panels group and play in sync, phones play from any app, panels show what's play
 
 | Start here | |
 |---|---|
-| [goal.md](goal.md) | what we build, requirements R1–R10, non-goals |
+| [docs/goal.md](docs/goal.md) | what we build, requirements R1–R10, non-goals |
 | [agent.md](agent.md) | rules, devices, key technical facts — read before working |
-| [process.md](process.md) | build / test / release / documentation workflow |
-| [progress.md](progress.md) | status, next steps, decisions, dated log |
-| [bug.md](bug.md) → [bug_fix.md](bug_fix.md) | bugs (BUG-###) and their fixes (FIX-###, same number) |
-| [troubleshoot.md](troubleshoot.md) | how to collect and read logs |
-| [ui.md](ui.md) | phone app + panel app screens |
+| [docs/process.md](docs/process.md) | build / test / release / documentation workflow |
+| [docs/progress.md](docs/progress.md) | status, next steps, decisions, dated log |
+| [docs/bug.md](docs/bug.md) → [docs/bug_fix.md](docs/bug_fix.md) | bugs (BUG-###) and their fixes (FIX-###, same number) |
+| [docs/troubleshoot.md](docs/troubleshoot.md) | how to collect and read logs |
+| [docs/ui.md](docs/ui.md) | phone app + panel app screens |
 | [CHANGELOG.md](CHANGELOG.md) | release history, how version numbers are chosen |
 
 ## Repository layout
@@ -27,5 +27,10 @@ panels group and play in sync, phones play from any app, panels show what's play
 | `.github/workflows/` | CI: Flutter APK + unsigned IPA, Java APKs |
 
 ## Git
-Local repo, pushed manually: `git remote add origin https://github.com/<you>/AJ-Audio-System.git` then `git push -u origin main`.
-Releases (`*/releases/*.apk`) are committed; other build output is ignored.
+GitHub `ajnetworksa/AJ-Audio-System` (private), pushed by the owner. Every push to main that changes an app builds a
+GitHub Release (APKs + IPA). APKs/IPAs are never committed.
+
+**iPhone:** the IPA from CI is **unsigned** – it cannot be installed as it is. Sign it at install time (Sideloadly /
+AltStore with an Apple ID, or a paid developer account).
+
+Licence: proprietary – see [LICENSE](LICENSE); third-party parts in [NOTICE.md](NOTICE.md).

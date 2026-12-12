@@ -1,4 +1,4 @@
-# zigbee_test.ps1 - TEST: use a Judian panel's built-in Zigbee radio with Home Assistant ZHA (see zigbee.md).
+# zigbee_test.ps1 - TEST: use a Judian panel's built-in Zigbee radio with Home Assistant ZHA (see docs/zigbee.md).
 #
 #   zigbee_test.bat                 BACKUP only (changes nothing on the panel)
 #   zigbee_test.bat -on             backup (if not done yet) -> stop + disable the Judian gateway app ->
@@ -144,7 +144,7 @@ if ($netbackup) {
   Cfg "--ez zigbee_bridge true --es zigbee_allow any"; Start-Sleep 4
   NetBackup $b.FullName
   Cfg "--es zigbee_allow ha"
-  if ((Test-Path (Join-Path $b.FullName "zigbee_network.json")) -or (Test-Path (Join-Path $b.FullName "no_network.txt"))) { Write-Host "OK - now you can add ZHA in Home Assistant (steps in zigbee.md)." -ForegroundColor Green }
+  if ((Test-Path (Join-Path $b.FullName "zigbee_network.json")) -or (Test-Path (Join-Path $b.FullName "no_network.txt"))) { Write-Host "OK - now you can add ZHA in Home Assistant (steps in docs/zigbee.md)." -ForegroundColor Green }
   exit 0
 }
 

@@ -1,4 +1,4 @@
-"""READ ONLY: identify a Judian panel's Zigbee radio before a firmware change (see zigbee.md "Radio firmware").
+"""READ ONLY: identify a Judian panel's Zigbee radio before a firmware change (see docs/zigbee.md "Radio firmware").
 
     python zigbee_fw_probe.py socket://192.168.8.165:6638 [baud]
 
