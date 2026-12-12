@@ -249,10 +249,29 @@ class PanelApi {
     return utf8.decode(r.bodyBytes);
   }
 
+  /// settings (tokens!) go in a JSON body to AJ Panel 0.16.2+; older panels only read the query string
   static Future<void> post(String ip, String token, String path, [Map<String, String> q = const {}]) async {
-    final u = _u(ip, path).replace(queryParameters: q.isEmpty ? null : q);
-    final r = await http.post(u, headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 10));
+    var body = false;
+    if (path == '/api/settings' && q.isNotEmpty) {
+      final i = await info(ip);
+      body = i != null && _atLeast('${i['version'] ?? ''}', const [0, 16, 2]);
+    }
+    final u = _u(ip, path).replace(queryParameters: q.isEmpty || body ? null : q);
+    final r = await http
+        .post(u,
+            headers: {'Authorization': 'Bearer $token', if (body) 'Content-Type': 'application/json'},
+            body: body ? jsonEncode(q) : null)
+        .timeout(const Duration(seconds: 10));
     if (r.statusCode != 200) throw ApiException(r.statusCode, 'Panel said ${r.statusCode}: ${r.body}');
+  }
+
+  static bool _atLeast(String v, List<int> min) {
+    final p = v.split(RegExp(r'[^0-9]+')).where((x) => x.isNotEmpty).map(int.parse).toList();
+    for (var i = 0; i < min.length; i++) {
+      final a = i < p.length ? p[i] : 0;
+      if (a != min[i]) return a > min[i];
+    }
+    return true;
   }
 
   /// AJ Panel 0.9.1+: the panel signs in with ITS OWN user (Home Assistant and/or Music Assistant) and keeps only tokens.

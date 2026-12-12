@@ -201,6 +201,16 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - `zigbee_test.ps1` (Zigpy) now checks that `.zigpy-venv\pyvenv.cfg` names the current folder; if not, it deletes and recreates the venv here (pip install zigpy-cli bellows from PyPI). `zigbee_fw.ps1` refuses to run with a moved venv and says to run `zigbee_test.bat -panel <ip> -netbackup` first.
 - Test: S10A_EN (192.168.8.60) `zigbee_test.bat -panel 192.168.8.60 -netbackup` → `zigbee_network.json` written.
 
+## FIX-046
+**BUG-048 – LAN API hardening (C1)**
+- No CORS header any more; requests made by a web page (`Origin` or `Sec-Fetch-Site` other than `none`) and `OPTIONS`
+  get 403 – a URL typed into a browser (`/api/info` to look at a panel) still works. Our apps and the AJ Netweb agent never
+  send those headers.
+- `/api/settings` reads its values from a JSON body (`{"token":…,"ha_token":…}`, max 64 kB); the query string still
+  works for one release (older Installer). Installer 0.6.0 sends the body to panels ≥ 0.16.2 (checks `/api/info` version).
+- 10 failed admin checks from one address in 5 minutes → 429 for that address until the window passes; refusals logged
+  with the address only. Answers carry `Cache-Control: no-store`.
+
 ## FIX-045
 **BUG-047 – rooms with only switches / a garage door**
 - A room without lights: the card's switch and count chip use its on/off switches (power icon, "2 on" / "All off").

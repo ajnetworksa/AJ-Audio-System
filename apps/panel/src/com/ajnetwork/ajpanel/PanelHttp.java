@@ -38,6 +38,10 @@ import java.util.Map;
  *  POST /api/login               admin: body {"user":"…","pass":"…","which":"both|music|home"} – panel signs in, keeps only tokens
  * "admin" = header "Authorization: Bearer <Music Assistant token>" of an MA user with role admin;
  * the panel checks the token with MA (auth/me) – no extra passwords.
+ * Security (0.16.2, review 2026-12-12): no CORS – requests a web page makes (Origin / Sec-Fetch-Site header) are refused
+ * (403), so a page opened on a phone at home cannot read /api/info or press /api/locate, /api/repair_aria; a URL typed in
+ * the browser still works. /api/settings takes its values from a JSON body {"token":…, "ha_token":…} (query string still
+ * accepted for one release – older Installer). 10 failed admin checks from one address in 5 min → 429 for the rest.
  */
 public class PanelHttp {
     public static final int PORT = 8766;
@@ -65,6 +69,26 @@ public class PanelHttp {
     }
 
     void stop() { try { if (server != null) server.close(); } catch (Exception ignored) { } }
+
+    // ---- failed admin checks per address: 10 in 5 min → 429
+    private final Map<String, java.util.ArrayDeque<Long>> fails = new HashMap<>();
+    private boolean blocked(String ip) {
+        synchronized (fails) {
+            java.util.ArrayDeque<Long> q = fails.get(ip); if (q == null) return false;
+            long now = System.currentTimeMillis();
+            while (!q.isEmpty() && now - q.peekFirst() > 5 * 60_000L) q.pollFirst();
+            if (q.isEmpty()) { fails.remove(ip); return false; }
+            return q.size() >= 10;
+        }
+    }
+    private void failed(String ip) {
+        synchronized (fails) {
+            if (fails.size() > 500) fails.clear();
+            java.util.ArrayDeque<Long> q = fails.get(ip); if (q == null) fails.put(ip, q = new java.util.ArrayDeque<>());
+            q.addLast(System.currentTimeMillis());
+        }
+        Log.i("setup: refused admin call from " + ip);
+    }
 
     private boolean admin(String auth) {
         if (auth == null || !auth.startsWith("Bearer ")) return false;
@@ -116,15 +140,35 @@ public class PanelHttp {
             String method = first[0], target = first[1], path = target, query = "";
             int q = target.indexOf('?');
             if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
-            String auth = null;
-            for (String l : lines) if (l.toLowerCase().startsWith("authorization:")) auth = l.substring(14).trim();
+            String auth = null, origin = null, fetchSite = null; long bodyLen = 0;
+            for (String l : lines) {
+                String lc = l.toLowerCase();
+                if (lc.startsWith("authorization:")) auth = l.substring(14).trim();
+                else if (lc.startsWith("origin:")) origin = l.substring(7).trim();
+                else if (lc.startsWith("sec-fetch-site:")) fetchSite = l.substring(15).trim().toLowerCase();
+                else if (lc.startsWith("content-length:")) try { bodyLen = Long.parseLong(l.substring(15).trim()); } catch (Exception ignored) { }
+            }
             Map<String, String> args = new HashMap<>();
             for (String kv : query.split("&")) {
                 int e = kv.indexOf('='); if (e <= 0) continue;
                 args.put(kv.substring(0, e), URLDecoder.decode(kv.substring(e + 1), "UTF-8"));
             }
             OutputStream o = s.getOutputStream();
-            if (method.equals("OPTIONS")) { reply(o, 204, "text/plain", new byte[0]); return; }
+            String ip = s.getInetAddress().getHostAddress();
+            // web pages may not use this API (our apps and add-ons never send Origin / Sec-Fetch-Site); typed URL = "none"
+            boolean fromPage = (origin != null && !origin.isEmpty()) || (fetchSite != null && !fetchSite.equals("none"));
+            if (fromPage || method.equals("OPTIONS")) { reply(o, 403, "text/plain", "not for web pages".getBytes(StandardCharsets.UTF_8)); return; }
+            if (blocked(ip)) { reply(o, 429, "text/plain", "too many failed admin checks – wait 5 minutes".getBytes(StandardCharsets.UTF_8)); return; }
+            // /api/settings: values (tokens!) in a JSON body; the query string stays as fallback for one release
+            if (path.equals("/api/settings") && method.equals("POST") && bodyLen > 0 && bodyLen < 65536) {
+                byte[] body = new byte[(int) bodyLen]; int got = 0;
+                while (got < bodyLen) { int n = in.read(body, got, (int) bodyLen - got); if (n < 0) break; got += n; }
+                String b = new String(body, 0, got, StandardCharsets.UTF_8).trim();
+                if (b.startsWith("{")) {
+                    JSONObject j = new JSONObject(b);
+                    for (java.util.Iterator<String> it = j.keys(); it.hasNext(); ) { String k = it.next(); args.put(k, String.valueOf(j.get(k))); }
+                }
+            }
             switch (path) {
                 case "/api/info": reply(o, 200, "application/json; charset=utf-8", info().toString().getBytes(StandardCharsets.UTF_8)); return;
                 case "/chime.wav": reply(o, 200, "audio/wav", chime()); return;
@@ -143,12 +187,13 @@ public class PanelHttp {
                     return;
                 }
             }
-            if (path.equals("/api/settings") && args.containsKey("host") && !admin(auth) && mayAdopt(auth, args)) {
+            boolean isAdmin = admin(auth);
+            if (path.equals("/api/settings") && args.containsKey("host") && !isAdmin && mayAdopt(auth, args)) {
                 Log.i("setup: adopted by the installer -> server " + args.get("host"));
                 applySettings(args);
                 ok(o); return;
             }
-            if (!admin(auth)) { reply(o, 401, "application/json; charset=utf-8", "{\"error\":\"Music Assistant admin token needed\"}".getBytes(StandardCharsets.UTF_8)); return; }
+            if (!isAdmin) { if (auth != null) failed(ip); reply(o, 401, "application/json; charset=utf-8", "{\"error\":\"Music Assistant admin token needed\"}".getBytes(StandardCharsets.UTF_8)); return; }
             switch (path) {
                 case "/api/log":
                     String crash = Log.lastCrash();
@@ -325,7 +370,7 @@ public class PanelHttp {
     private static void reply(OutputStream o, int code, String type, byte[] body) throws Exception {
         String h = "HTTP/1.1 " + code + (code == 200 ? " OK" : code == 204 ? " No Content" : " Error") + "\r\n"
                 + "Content-Type: " + type + "\r\nContent-Length: " + body.length + "\r\n"
-                + "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Authorization\r\nConnection: close\r\n\r\n";
+                + "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
         o.write(h.getBytes(StandardCharsets.US_ASCII));
         o.write(body);
         o.flush();
