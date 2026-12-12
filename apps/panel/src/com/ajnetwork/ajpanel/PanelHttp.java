@@ -40,7 +40,7 @@ import java.util.Map;
  * the panel checks the token with MA (auth/me) – no extra passwords.
  * Security (0.16.2, review 2026-12-12): no CORS – requests a web page makes (Origin / Sec-Fetch-Site header) are refused
  * (403), so a page opened on a phone at home cannot read /api/info or press /api/locate, /api/repair_aria; a URL typed in
- * the browser still works. /api/settings takes its values from a JSON body {"token":…, "ha_token":…} (query string still
+ * the browser still works; GET /art.jpg and /chime.wav stay open (Music Assistant's web UI shows the cover). /api/settings takes its values from a JSON body {"token":…, "ha_token":…} (query string still
  * accepted for one release – older Installer). 10 failed admin checks from one address in 5 min → 429 for the rest.
  */
 public class PanelHttp {
@@ -157,7 +157,9 @@ public class PanelHttp {
             String ip = s.getInetAddress().getHostAddress();
             // web pages may not use this API (our apps and add-ons never send Origin / Sec-Fetch-Site); typed URL = "none"
             boolean fromPage = (origin != null && !origin.isEmpty()) || (fetchSite != null && !fetchSite.equals("none"));
-            if (fromPage || method.equals("OPTIONS")) { reply(o, 403, "text/plain", "not for web pages".getBytes(StandardCharsets.UTF_8)); return; }
+            // cover picture and chime stay open to pages: Music Assistant's web UI shows /art.jpg as the cover of what this panel shares
+            boolean publicFile = method.equals("GET") && (path.equals("/art.jpg") || path.equals("/chime.wav"));
+            if ((fromPage && !publicFile) || method.equals("OPTIONS")) { reply(o, 403, "text/plain", "not for web pages".getBytes(StandardCharsets.UTF_8)); return; }
             if (blocked(ip)) { reply(o, 429, "text/plain", "too many failed admin checks – wait 5 minutes".getBytes(StandardCharsets.UTF_8)); return; }
             // /api/settings: values (tokens!) in a JSON body; the query string stays as fallback for one release
             if (path.equals("/api/settings") && method.equals("POST") && bodyLen > 0 && bodyLen < 65536) {
