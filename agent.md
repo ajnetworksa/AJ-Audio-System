@@ -18,7 +18,8 @@ AJ-Audio-System/
 │   ├── panel/           AJ Panel — runs on every panel (Android 8.1+, armv7 + arm64)
 │   └── zigbee-survey/   AJ Zigbee Survey — phone app: USB Zigbee coordinator survey + PDF report
 ├── server/
-│   └── ajsnap-provider/ our fork of Music Assistant's snapcast provider
+│   ├── ha-addon/aj_music_assistant/aj/  the ONLY copy of our MA providers (ajsnap fork of snapcast, ajcast)
+│   └── docker/          standalone image (copies aj/)
 └── tools/               PowerShell/.bat helpers (install, logs, network tests)
 ```
 

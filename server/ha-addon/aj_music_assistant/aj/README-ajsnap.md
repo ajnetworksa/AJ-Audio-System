@@ -4,7 +4,7 @@ Upstream: `music_assistant/providers/snapcast` from github.com/music-assistant/s
 (commit in UPSTREAM_COMMIT.txt). Upstream manifest says `"stage": "unmaintained"`.
 Licence: Apache-2.0 (LICENSE-music-assistant) — keep the licence and note our changes in each modified file.
 
-`upstream_snapcast/` = untouched copy for diffing. Our provider will live in `ajsnap/` with domain `ajsnap`.
+Upstream copy for diffing is no longer kept in the repo: `tools/upstream_snapcast_diff.sh <old tag> <new tag>` fetches it. Our provider lives in `ajsnap/` (domain `ajsnap`).
 
 ## How the upstream provider works (read so far)
 - Runs the real `snapserver` binary (built-in mode) with `snapserver/snapserver.conf`, or talks to an external one over JSON-RPC (port 1705).

@@ -48,5 +48,5 @@ When we change the server part, the add-on version in `config.yaml` goes up and 
 Stop AJ Music Assistant (Start on boot off), start the official one. Optional: copy the data back the same way (swap OLD/NEW).
 
 ## For developers
-- After changing `server/ajsnap-provider/` or `server/patches/`, run `server/ha-addon/build_addon.bat` (or `.sh`) and commit the `aj/` folder, and bump `version:` in `config.yaml`. CI (`addon-check`) fails if you forget.
+- Our code lives only in `aj_music_assistant/aj/` (ajsnap, ajcast, patches) – edit it there, then bump `version:` in `config.yaml`. CI (`addon-check`) checks the imports.
 - Upgrading Music Assistant: change the tag in `build.yaml` (both arches) and `version:`, check `patches/` still apply.

@@ -2,11 +2,13 @@
 
 ```
 server/
-  ajsnap-provider/ajsnap/   our fork of MA's snapcast provider (domain "ajsnap")
-  ajsnap-provider/upstream_snapcast/   untouched upstream copy, for diffing on MA updates
-  ajcast-provider/ajcast/   AJ Cast plugin (domain "ajcast", port 12899) – based on MA's AriaCast Receiver
-  patches/                  core MA patches (none yet)
-  install_ajsnap.sh         copies ajsnap + applies patches inside the image (used by both builds)
+  ha-addon/aj_music_assistant/aj/      THE ONLY COPY of our server code (2026-12-12) – edit here:
+    ajsnap/                 our fork of MA's snapcast provider (domain "ajsnap")
+    ajcast/                 AJ Cast plugin (domain "ajcast", port 12899) – based on MA's AriaCast Receiver
+    patches/                core MA patches (none yet)
+    install_ajsnap.sh       copies ajsnap/ajcast + applies patches inside the image (used by both builds)
+    LICENSE-music-assistant, UPSTREAM_COMMIT.txt, README-ajsnap.md
+  docker/                   standalone image; COPYs the aj/ folder above (build context = server/)
   docker/                   standalone: Dockerfile + docker-compose.yml
   ha-addon/                 local Home Assistant add-on (aj_music_assistant)
 ```
@@ -29,7 +31,7 @@ AJ Panel ≥ 0.8.7 and AJ Audio Client ≥ 0.7.6 use AJ Cast when the server has
 - Add it: MA → Settings → Plugins → Add → **AJ Cast** → Finish ("No default – AJ apps choose the room" is preselected; a default player is only needed for third-party AriaCast apps). Then remove the AriaCast Receiver.
 
 ## A) Local Home Assistant add-on (keeps HA for other projects)
-1. On the PC: `server\ha-addon\build_addon.bat` (fills `aj_music_assistant\aj\`).
+1. Nothing to copy any more – `aj_music_assistant\aj\` is the source itself.
 2. Copy the folder `aj_music_assistant` to the HA share **addons** (Samba add-on: `\\homeassistant\addons\`).
 3. HA → Settings → Add-ons → Add-on store → ⋮ → **Check for updates** → "Local add-ons" → **AJ Music Assistant** → Install (builds on the Pi, takes a few minutes).
 4. **Backup first**: official Music Assistant add-on → Backup. Then **stop** it (both use 8095/1704) and start AJ Music Assistant.
@@ -45,5 +47,5 @@ Data in `server/docker/data`. Then step 5 above.
 
 ## On every MA update
 1. Bump `2.10.9` in: `docker/Dockerfile`, `docker/docker-compose.yml`, `ha-addon/aj_music_assistant/build.yaml`, `config.yaml` (`version: "<ma>-ajN"`).
-2. Diff upstream snapcast vs `upstream_snapcast/`; port fixes into `ajsnap/`; refresh `upstream_snapcast/` + `UPSTREAM_COMMIT.txt`.
+2. Diff upstream snapcast between the old and the new MA tag (`tools/upstream_snapcast_diff.sh <old> <new>`); port fixes into `aj/ajsnap/`; update `aj/UPSTREAM_COMMIT.txt`.
 3. Rebuild, run the test checklist in `process.md`.
