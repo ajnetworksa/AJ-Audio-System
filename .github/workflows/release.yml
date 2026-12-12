@@ -22,6 +22,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# read-only for the build jobs; only "publish" gets contents: write (to create the release)
+permissions:
+  contents: read
+
 jobs:
   java:
     uses: ./.github/workflows/android-java.yml
@@ -95,7 +99,7 @@ jobs:
             echo "Built from commit ${{ github.sha }}."
           } > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
           target_commitish: ${{ github.sha }}

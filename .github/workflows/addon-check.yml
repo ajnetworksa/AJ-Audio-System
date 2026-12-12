@@ -7,6 +7,9 @@ on:
     paths: ["server/**", "repository.yaml", ".github/workflows/addon-check.yml"]
   pull_request:
     paths: ["server/**"]
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
