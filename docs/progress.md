@@ -58,6 +58,13 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-12
+- **Security review** (aj-audio): AJ Panel 0.16.2 + Installer 0.6.0 – LAN API closed to web pages, `/api/settings` values in a
+  JSON body, 429 after 10 wrong admin tokens (BUG-048, C1); CI read-only tokens + pinned actions + pinned Flutter; one copy of
+  the AJ Snap/AJ Cast code; APKs out of git; proprietary LICENSE; docs moved into `docs/`.
+- **AJ Panel 0.16.3:** Edit on a Home tile offers only "Remove from Home" – "Hide on this panel" there also took the device
+  out of its room (BUG-049). In rooms the button is now "Hide everywhere on this panel". **To check on the panels.**
+
 ### 2026-12-11
 - **AJ Panel 0.16.1** (owner's photos): garage door / curtain buttons follow the state – Open greyed when open, Close when
   closed, Stop only while moving (BUG-046); rooms with only wall switches get the card switch + count, garage doors a chip,

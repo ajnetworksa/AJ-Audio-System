@@ -1455,9 +1455,15 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         LinearLayout card = sheetCard(t.name);
         boolean fav = favIds().contains(t.id);
         boolean scene = t.kind.equals(Dash.SCENE) || t.kind.equals(Dash.SCRIPT);
-        card.addView(buttons(new String[]{(fav ? "★ " : "☆ ") + Lang.s(fav ? "remove_home" : "add_home"), Lang.s("hide_here")}, i -> {
+        // opened on Home: only Remove from Home (hiding there took the device out of its room too – confusing);
+        // on a room / other page: Add to / Remove from Home + Hide everywhere on this panel
+        String homeBtn = (fav ? "★ " : "☆ ") + Lang.s(fav ? "remove_home" : "add_home");
+        String[] top = ctx == HOME ? new String[]{homeBtn} : new String[]{homeBtn, Lang.s("hide_tile")};
+        card.addView(buttons(top, i -> {
             closeSheet();
-            if (i == 0) { List<String> l = favIds(); if (fav) l.remove(t.id); else l.add(t.id); setPanel("favs", arr(l)); }
+            if (i == 0) { List<String> l = favIds(); if (fav) l.remove(t.id); else if (!l.contains(t.id)) l.add(t.id);
+                if (l.isEmpty()) l.add("-");   // last tile removed: keep Home empty instead of going back to Automatic
+                setPanel("favs", arr(l)); }
             else { List<String> h = strs(cfg.panelData().optJSONArray("hide")); if (!h.contains(t.id)) h.add(t.id); setPanel("hide", arr(h)); }
         }));
         card.addView(buttons(new String[]{Lang.s("earlier"), Lang.s("later")}, i -> {

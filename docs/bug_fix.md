@@ -284,3 +284,9 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - CI: the HA client test now also compiles `YouTube.java` (0.13.0's test needs it).
 - Verify: P8 / M20 (1280×800), 4" (480×480) and the PX30 bar panel – splash centred; Home weather box shows all hour temperatures; bar panel has the side rail again; tap the weather → full sheet, Arabic too.
 
+## FIX-047
+**BUG-049 – Hide on Home also hid the device in its room**
+- Edit opened from Home now offers only **★ Remove from Home** + Earlier / Later; the device stays on its room page.
+- In a room / on Scenes: ☆ Add to Home / ★ Remove from Home and **Hide everywhere on this panel** (renamed from "Hide on this
+  panel" so it says what it does). Removing the last Home tile keeps Home empty (`favs: ["-"]`) instead of going back to Automatic.
+- Something already hidden: ≡ → owner PIN → Hidden on this panel → Show.

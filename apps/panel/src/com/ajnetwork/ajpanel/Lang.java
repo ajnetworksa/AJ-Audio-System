@@ -101,9 +101,10 @@ public final class Lang {
         t("home_tiles", "HOME TILES", "بطاقات الرئيسية");
         t("add_tile", "Add a tile", "إضافة بطاقة");
         t("automatic", "Automatic", "تلقائي");
-        t("remove_home", "On Home", "على الرئيسية");
+        t("remove_home", "Remove from Home", "إزالة من الرئيسية");
         t("add_home", "Add to Home", "إضافة للرئيسية");
         t("hide_here", "Hide on this panel", "إخفاء على هذه اللوحة");
+        t("hide_tile", "Hide everywhere on this panel", "إخفاء من كل الصفحات على هذه اللوحة");
         t("earlier", "◀ Earlier", "◀ قبل");
         t("later", "Later ▶", "بعد ▶");
         t("nothing_hidden", "Nothing is hidden.", "لا يوجد شيء مخفي.");

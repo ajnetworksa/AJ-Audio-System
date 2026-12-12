@@ -154,7 +154,8 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - **≡ (header) → owner PIN →** sheet "This panel": **Edit Home** · **Hidden on this panel** · Settings, tip "long-press a tile or a room card".
 - **Edit Home:** "Energy card: On/Off" (the energy card is **off by default** now), HOME TILES list (▲ ▼ ✕ per tile),
   **+ Add a tile** (all tiles by room + scenes), **Automatic** (back to the room's own tiles).
-- **Long press a tile** → its sheet has **✎ Edit** (PIN): ☆ Add to Home / ★ On Home, Hide on this panel, ◀ Earlier / Later ▶
+- **Long press a tile** → its sheet has **✎ Edit** (PIN). On Home: ★ Remove from Home, ◀ Earlier / Later ▶ (no hide – it only leaves
+  Home, the device stays in its room). On a room / Scenes page: ☆ Add to Home / ★ Remove from Home, Hide everywhere on this panel, ◀ Earlier / Later ▶
   (order on the page it was opened from: Home, Scenes, or its room). **Long press a room card** (PIN): Earlier / Later, Hide.
 - **Hidden on this panel:** hidden rooms and tiles with **Show**.
 - Everything is stored per panel in HA (C6 keys `favs`, `hide`, `rooms_hide`, `rooms_order`, `order`, `scenes_order`, `home_energy`).

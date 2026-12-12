@@ -20,7 +20,7 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 | A2 | **Lights and dimmers** | tap = on/off · dimmer: drag the vertical bar · room card switch = all lights of the room · long press = sheet (brightness, **colour**, **warm ↔ cool white**) | 0.16 | TODO |
 | A3 | **Rooms** | Rooms page · room card (temperature, chips, switch = all lights – or the switches in rooms without lights) · open a room · AC +/− · curtains / garage door: only the buttons that make sense are active (Stop while moving) | 0.16.1 | TODO |
 | A4 | **Scenes** | run a scene · "this room / whole home" · why only some scenes show (room scenes + label "AJ show") | 0.14 | TODO |
-| A5 | **Make the panel yours (Edit mode)** | ≡ → owner PIN → Edit Home: add/remove/reorder tiles, energy card on/off, Automatic · long press tile → Edit (Home, hide, earlier/later) · long press room card · Hidden on this panel → Show | 0.15 | TODO |
+| A5 | **Make the panel yours (Edit mode)** | ≡ → owner PIN → Edit Home: add/remove/reorder tiles, energy card on/off, Automatic · long press tile → Edit (on Home: Remove from Home; in a room: Add to Home, Hide everywhere, earlier/later) · long press room card · Hidden on this panel → Show | 0.15, 0.16.3 | TODO |
 | A6 | **Security page and alarm** | alarm bar: Arm away / home / night, Disarm, code pad · Alerts · Locks · Areas (tap = sensors) · night security view (red glow at night) and how to switch it off | 0.15 | TODO |
 | A7 | **Door station and gates** | ring popup: picture, Answer, Open door, Close · Door page: Gates, Door station picture → live + Talk · last visitors · calling another panel | 0.14 | TODO |
 | A8 | **Cameras** | Cameras page · tap = live full screen · room cameras on the room page | 0.16 | TODO |
