@@ -116,8 +116,13 @@ module, and `-flash` only after the owner accepts that risk.
 - We flashed `ncp-uart-hw-7.5.2-115200-hw.gbl`, built for **EFR32MG1B232F256GM48** (TYZS4). The old bootloader (1.8) accepted
   it, but that code cannot run on an MG13 → crash loop, 0 bytes on the UART. The chip itself is fine.
 - TYZS13 pads (Tuya datasheet): 1 GND · 15 nRST · **18 SWCLK** · **19 SWDIO** · 24 SWO (PF2) · 28 GND · 29/30 3.3 V; UART TX PA0,
-  RX PA1, RTS PA2 (pad PWM2), CTS PF4 (pad PWM3); gateway = 115200 with RTS/CTS. Pin 1's corner is only in the datasheet
-  drawing – confirm with a multimeter (GND pads beep to the antenna connector's shell) before soldering.
+  RX PA1, RTS PA2 (pad PWM2), CTS PF4 (pad PWM3); gateway = 115200 with RTS/CTS.
+- Layout (datasheet top view, antenna top-left): pads 1–11 left side top→bottom, **12–19 bottom row left→right**
+  (12 ADC, 13 PB15, 14 PB13, 15 nRST, 16 TX, 17 RX, **18 SWCLK, 19 SWDIO** = the two right-most bottom pads), 20–30 right side
+  bottom→top (30 3V3 top, 29 3V3, 28 GND, 27 PWM1, 26 PWM2/RTS, 25 PWM3/CTS, 24 SWO …). On the S10A board the panel uses
+  15/16/17 (bottom), 30/29/28 and 26/25 (right) – matches the photo. SWD pads 18/19 are free.
+- ST-Link V2 clone (10-pin label): 2 SWCLK → pad 18, 4 SWDIO → pad 19, 6 GND → pad 28; its 3.3 V pin stays unconnected
+  (the panel powers the module); RST not needed.
 - Recovery plan: (1) SWD read-only `commander device info` (confirms MG13P732F512, lock state) and a full dump
   `readmem --range 0x0:0x80000`; (2) erase only the application area (keep the bootloader at the start of flash) → with an empty
   application slot the stock Gecko bootloader stays active; (3) power on, `zigbee_fw.bat -identify` should find the bootloader;
