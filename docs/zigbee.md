@@ -1,6 +1,6 @@
 # zigbee.md — using the panels' built-in Zigbee radio with Home Assistant (instead of Smart Life)
 
-Status: ZHA test on the X8 through the AJ Panel bridge (D-022). Radio firmware change tried on S10A_EN (D-029): radio silent afterwards, waits for SWD repair – do not flash other panels.
+Status: ZHA test on the X8 through the AJ Panel bridge (D-022). Radio firmware change tried on S10A_EN (D-029): radio silent afterwards – cause found 2026-12-15: module is a TYZS13 (EFR32MG13P) and the image was for MG1B; waits for SWD repair – do not flash other panels.
 
 ## What we know about our panels
 - **Judian P8** (and likely X8/M20): Tuya Zigbee gateway inside, module on **/dev/ttyS3** (`tuya-kdql3oqd1xupvuxq`), Android 10, no root via adb, SELinux permissive, a root `sshd` on :22 (key-only, key unknown).
@@ -109,6 +109,22 @@ module, and `-flash` only after the owner accepts that risk.
 - **Rule now: do not flash any other panel** until the S10A is opened and read over SWD (exact chip from its DEVINFO, the
   image that is on it, real UART/RTS/CTS routing). The S10A then becomes the reference that makes the others safe.
 - X8 / P8 untouched (Tuya firmware, ZHA still possible on one of them).
+
+### S10A opened (2026-12-15): the module is a TYZS13, not a TYZS4 – this is why the radio went silent
+- Photo of the S10A board: green module marked **TYZS13**, 38.4 MHz crystal, u.FL antenna. Tuya datasheet: TYZS13 =
+  **EFR32MG13P732F512GM48** (Series 1 **MG13**, 512 KB flash, 64 KB RAM, 15 × 18 mm, three rows of pads at 1.27 mm).
+- We flashed `ncp-uart-hw-7.5.2-115200-hw.gbl`, built for **EFR32MG1B232F256GM48** (TYZS4). The old bootloader (1.8) accepted
+  it, but that code cannot run on an MG13 → crash loop, 0 bytes on the UART. The chip itself is fine.
+- TYZS13 pads (Tuya datasheet): 1 GND · 15 nRST · **18 SWCLK** · **19 SWDIO** · 24 SWO (PF2) · 28 GND · 29/30 3.3 V; UART TX PA0,
+  RX PA1, RTS PA2 (pad PWM2), CTS PF4 (pad PWM3); gateway = 115200 with RTS/CTS. Pin 1's corner is only in the datasheet
+  drawing – confirm with a multimeter (GND pads beep to the antenna connector's shell) before soldering.
+- Recovery plan: (1) SWD read-only `commander device info` (confirms MG13P732F512, lock state) and a full dump
+  `readmem --range 0x0:0x80000`; (2) erase only the application area (keep the bootloader at the start of flash) → with an empty
+  application slot the stock Gecko bootloader stays active; (3) power on, `zigbee_fw.bat -identify` should find the bootloader;
+  (4) flash an **MG13** NCP `.gbl` over the cable as before (`zigbee_fw.bat -flash`); (5) `-restorenet`.
+- MG13 NCP images known to work on Tuya TYZS13 panels (Moes T6E): `efr32mg13p-v8-6910-115200.gbl` (EmberZNet 6.9.1, EZSP v8,
+  zha-ng/EZSP-Firmware, Elelabs ELU013) – ZHA OK; community note: 6.7.8 / 6.10.x are more stable. Zigbee2MQTT `ember` needs
+  EmberZNet 7.4+ → an MG13P732 7.x build still has to be found or built. **Never flash an MG1B image on these panels.**
 
 ### If the radio is bricked – recovery with the cover open (SWD)
 A "bricked" radio is not broken hardware: the chip is fine, it just runs firmware we cannot talk to over the cable. The
