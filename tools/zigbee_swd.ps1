@@ -1,0 +1,76 @@
+# zigbee_swd.ps1 - READ ONLY: talk to a panel's Zigbee module (Tuya TYZS13 = EFR32MG13P) over SWD with an ST-Link V2.
+# docs/zigbee.md "S10A opened". Wiring: ST-Link pin 2 SWCLK -> module pad 18, pin 4 SWDIO -> pad 19, pin 6 GND -> GND.
+# ST-Link 3.3 V / 5 V pins stay unconnected; the panel must be powered (module pad 30 = 3.3 V).
+#
+#   zigbee_swd.bat          READ ONLY: checks the ST-Link, connects, shows the chip, saves a full copy of the module's
+#                           memory (main flash, bootloader area, user data, lock bits). Writes NOTHING to the module.
+#   -name <text>            name of the backup folder (default s10a)
+#   -speed <kHz>            SWD speed (default 1000; try 200 if the probes are wobbly)
+#
+# Needs: internet once (downloads xPack OpenOCD 0.12.0-7, a free open-source tool, into tools\.openocd - git-ignored).
+# Output: tools\zigbee_backup\swd_<name>_<date>\  (git-ignored; the dump holds the Zigbee network key - keep it private)
+param([string]$name = "s10a", [int]$speed = 1000)
+$ErrorActionPreference = "Continue"
+$ver = "0.12.0-7"
+$tools = Join-Path $PSScriptRoot ".openocd"
+$exe = Get-ChildItem -Path $tools -Recurse -Filter openocd.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $exe) {
+    Write-Host "Downloading xPack OpenOCD $ver (one time)..." -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force -Path $tools | Out-Null
+    $zip = Join-Path $tools "openocd.zip"
+    $url = "https://github.com/xpack-dev-tools/openocd-xpack/releases/download/v$ver/xpack-openocd-$ver-win32-x64.zip"
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+    catch { Write-Host "Download failed: $_" -ForegroundColor Red; exit 1 }
+    Expand-Archive -Path $zip -DestinationPath $tools -Force
+    Remove-Item $zip
+    $exe = Get-ChildItem -Path $tools -Recurse -Filter openocd.exe | Select-Object -First 1
+    if (-not $exe) { Write-Host "openocd.exe not found after unpacking" -ForegroundColor Red; exit 1 }
+}
+$ocd = $exe.FullName
+$scripts = Join-Path (Split-Path (Split-Path $ocd)) "openocd\scripts"
+if (-not (Test-Path $scripts)) { $scripts = Join-Path (Split-Path (Split-Path $ocd)) "share\openocd\scripts" }
+
+$stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$out = Join-Path $PSScriptRoot "zigbee_backup\swd_$($name)_$stamp"
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+$log = Join-Path $out "swd_log.txt"
+function Say($t, $c = "Gray") { Write-Host $t -ForegroundColor $c; Add-Content -Path $log -Value $t }
+
+Say "== 1. ST-Link on USB ==" "Cyan"
+$st = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match "VID_0483&PID_37(48|4B|52)" }
+if (-not $st) { Say "No ST-Link found on USB. Plug it in (try another USB port / cable) and run again." "Red"; exit 1 }
+$st | ForEach-Object { Say ("  " + $_.FriendlyName + "  status=" + $_.Status + "  " + $_.InstanceId) }
+if ($st | Where-Object { $_.Status -ne "OK" }) { Say "  Driver missing: install ST's 'STSW-LINK009' ST-Link USB driver (st.com), then run again." "Yellow" }
+
+function Ocd($cmds, $tag) {
+    $a = @("-s", $scripts, "-f", "interface/stlink.cfg", "-c", "transport select hla_swd", "-c", "adapter speed $speed",
+           "-f", "target/efm32.cfg", "-c", "init", "-c", "halt") + $cmds + @("-c", "shutdown")
+    $o = & $ocd @a 2>&1 | Out-String
+    Add-Content -Path $log -Value "---- $tag ----`n$o"
+    return $o
+}
+
+Say "== 2. Connect and identify (read only) ==" "Cyan"
+$o = Ocd @("-c", "flash banks", "-c", "flash probe 0", "-c", "mdw 0x0FE081F0 4", "-c", "mdw 0x0FE04000 1", "-c", "mdw 0x0FE041FC 1") "identify"
+($o -split "`n") | Where-Object { $_ -match "efm32|EFR32|MG13|flash|0x0fe0|Error|error|target|voltage|Target voltage" } | Select-Object -First 25 | ForEach-Object { Say ("  " + $_.Trim()) }
+if ($o -match "(?i)init mode failed|unable to connect|Error connecting DP|open failed|No device found") {
+    Say "Could not talk to the module. Check: panel powered (pad 30 = 3.3 V), SWCLK on pad 18, SWDIO on pad 19, GND clipped," "Red"
+    Say "probes pressed firmly; or try: zigbee_swd.bat -speed 200. If it keeps failing the debug port may be locked - send swd_log.txt." "Red"
+    exit 1
+}
+
+Say "== 3. Full backup (read only) ==" "Cyan"
+$parts = @(@("main_flash.bin", "0x00000000", "0x80000"), @("bootloader.bin", "0x0FE10000", "0x8000"),
+           @("userdata.bin", "0x0FE00000", "0x800"), @("lockbits.bin", "0x0FE04000", "0x800"))
+foreach ($p in $parts) {
+    $f = (Join-Path $out $p[0]) -replace "\\", "/"
+    $o = Ocd @("-c", "dump_image `"$f`" $($p[1]) $($p[2])") $p[0]
+    if ((Test-Path $f) -and (Get-Item $f).Length -gt 0) {
+        $b = [IO.File]::ReadAllBytes($f); $ff = ($b | Where-Object { $_ -eq 0xFF }).Count; $zz = ($b | Where-Object { $_ -eq 0 }).Count
+        $h = (Get-FileHash $f -Algorithm SHA256).Hash.Substring(0, 16)
+        Say ("  {0,-16} {1,7} bytes  empty(FF)={2,3}%  zero={3,3}%  sha256={4}" -f $p[0], $b.Length, [int](100 * $ff / $b.Length), [int](100 * $zz / $b.Length), $h) "Green"
+    } else { Say ("  {0,-16} could not be read (see swd_log.txt)" -f $p[0]) "Yellow" }
+}
+Say ""
+Say "Done - nothing was written to the module. Folder: $out" "Cyan"
+Say "Send me swd_log.txt from that folder (no secrets in the log; keep the .bin files private)." "Cyan"
