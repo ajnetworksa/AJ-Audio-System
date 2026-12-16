@@ -131,6 +131,18 @@ module, and `-flash` only after the owner accepts that risk.
   zha-ng/EZSP-Firmware, Elelabs ELU013) – ZHA OK; community note: 6.7.8 / 6.10.x are more stable. Zigbee2MQTT `ember` needs
   EmberZNet 7.4+ → an MG13P732 7.x build still has to be found or built. **Never flash an MG1B image on these panels.**
 
+### S10A SWD result (2026-12-16, `tools\zigbee_swd.bat`, ST-Link V2, read only)
+- Connected at 200 kHz, 3.24 V: **EFR32MG13P Mighty Gecko rev 46, 512 KiB, 2 KiB pages**, lock bits all FF = **not locked**;
+  EUI64 c4:d8:c8:ff:fe:51:86:2b (same as the probe). Chip in lockup ("double fault") = crash loop.
+- Backup `tools\zigbee_backup\swd_s10a_20261216_091143\` (main flash, bootloader area, user data, lock bits).
+- Layout found: Gecko bootloader in the **separate bootloader area 0x0FE10000** (intact). Main flash: old Tuya vector table at
+  0x0000 (reset → 0xCC89) + the Lidl/MG1B NCP image written at **0x4000–0x37000** (its strings at 0x34564), tokens at
+  0x7D000–0x7E800. MG13 applications start at 0x0000, MG1B ones at 0x4000 → the bootloader jumps into a half-overwritten Tuya
+  application → crash. Fix: erase 0x0–0x37000 (`zigbee_swd.bat -erase`), bootloader stays awake, flash an MG13 `.gbl`.
+- MG13 images in `tools\zigbee_firmware\` (zha-ng/EZSP-Firmware, Elelabs-ELU013 = same EFR32MG13P732F512GM48, commit fceff1f):
+  `efr32mg13p-v8-6780-sw-115200.gbl` (EmberZNet 6.7.8, EZSP v8, **software flow control**, sha256 afb4b334…) – first choice;
+  `efr32mg13p-v8-6910-115200.gbl` (6.9.1, hardware flow; ELU013's RTS/CTS pins may differ from TYZS13's PA2/PF4).
+
 ### If the radio is bricked – recovery with the cover open (SWD)
 A "bricked" radio is not broken hardware: the chip is fine, it just runs firmware we cannot talk to over the cable. The
 chip's debug port (SWD) always works (unless Tuya set the debug lock – then a full chip erase unlocks it).

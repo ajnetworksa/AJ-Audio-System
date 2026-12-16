@@ -4,12 +4,17 @@
 #
 #   zigbee_swd.bat          READ ONLY: checks the ST-Link, connects, shows the chip, saves a full copy of the module's
 #                           memory (main flash, bootloader area, user data, lock bits). Writes NOTHING to the module.
+#   zigbee_swd.bat -erase   WRITES: full backup first (as above), asks you to type ERASE, then erases ONLY the broken
+#                           application at 0x00000-0x37000 of the main flash. Kept: the Gecko bootloader (separate
+#                           bootloader area 0x0FE10000) and the token pages at the end of the flash. With no application
+#                           the bootloader stays awake on the serial line, so the right firmware can then be flashed with
+#                           zigbee_fw.bat -panel <ip> -flash <MG13 image>.gbl (no probes needed for that).
 #   -name <text>            name of the backup folder (default s10a)
 #   -speed <kHz>            SWD speed (default 1000; try 200 if the probes are wobbly)
 #
 # Needs: internet once (downloads xPack OpenOCD 0.12.0-7, a free open-source tool, into tools\.openocd - git-ignored).
 # Output: tools\zigbee_backup\swd_<name>_<date>\  (git-ignored; the dump holds the Zigbee network key - keep it private)
-param([string]$name = "s10a", [int]$speed = 1000)
+param([string]$name = "s10a", [int]$speed = 1000, [switch]$erase)
 $ErrorActionPreference = "Continue"
 $ver = "0.12.0-7"
 $tools = Join-Path $PSScriptRoot ".openocd"
@@ -79,6 +84,21 @@ foreach ($p in $parts) {
         $h = (Get-FileHash $f -Algorithm SHA256).Hash.Substring(0, 16)
         Say ("  {0,-16} {1,7} bytes  empty(FF)={2,3}%  zero={3,3}%  sha256={4}" -f $p[0], $b.Length, [int](100 * $ff / $b.Length), [int](100 * $zz / $b.Length), $h) "Green"
     } else { Say ("  {0,-16} could not be read (see swd_log.txt)" -f $p[0]) "Yellow" }
+}
+if ($erase) {
+    Say ""
+    Say "== 4. Erase the broken application (WRITES) ==" "Cyan"
+    $mf = Join-Path $out "main_flash.bin"
+    if (-not (Test-Path $mf) -or (Get-Item $mf).Length -ne 524288) { Say "No complete backup of the main flash - not erasing. Press the probes firmly and run again." "Red"; exit 1 }
+    Say "This erases 0x00000-0x37000 of the module's main flash (the wrong firmware). Bootloader and tokens stay." "Yellow"
+    $ans = Read-Host "Type ERASE to continue"
+    if ($ans -ne "ERASE") { Say "Not erased." "Yellow"; exit 0 }
+    $o = Ocd @("-c", "flash erase_address 0x00000000 0x37000", "-c", "mdw 0x00000000 4", "-c", "mdw 0x00036ff0 4", "-c", "reset run") "erase"
+    ($o -split "`n") | Where-Object { $_ -match "erased|0x00000000:|0x00036ff0:|Error|error" } | ForEach-Object { Say ("  " + $_.Trim()) }
+    if ($o -match "0x00000000: ffffffff ffffffff ffffffff ffffffff" -and $o -match "0x00036ff0: ffffffff ffffffff ffffffff ffffffff") {
+        Say "Erased OK. Remove the probes. Next: zigbee_fw.bat -panel <panel ip> -identify (should find the bootloader)." "Green"
+    } else { Say "Erase not confirmed - send swd_log.txt (nothing else was touched)." "Red" }
+    exit 0
 }
 Say ""
 Say "Done - nothing was written to the module. Folder: $out" "Cyan"
