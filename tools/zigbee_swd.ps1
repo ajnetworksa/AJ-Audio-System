@@ -62,7 +62,7 @@ function Ocd($cmds, $tag) {
 Say "== 2. Connect and identify (read only) ==" "Cyan"
 $o = Ocd @("-c", "flash banks", "-c", "flash probe 0", "-c", "mdw 0x0FE081F0 4", "-c", "mdw 0x0FE04000 1", "-c", "mdw 0x0FE041FC 1") "identify"
 ($o -split "`n") | Where-Object { $_ -match "efm32|EFR32|MG13|flash|0x0fe0|Error|error|target|voltage|Target voltage" } | Select-Object -First 25 | ForEach-Object { Say ("  " + $_.Trim()) }
-if ($o -notmatch "(?i)halted due to|target halted|xPSR") {
+if ($o -notmatch "(?i)Examination succeed|detected part|halted due to") {
     Say "Could not talk to the module. Check: panel powered (pad 30 = 3.3 V), SWCLK on pad 18, SWDIO on pad 19, GND clipped," "Red"
     Say "probes pressed firmly; or try: zigbee_swd.bat -speed 200. If it keeps failing the debug port may be locked - send swd_log.txt." "Red"
     exit 1
