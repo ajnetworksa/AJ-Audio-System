@@ -99,6 +99,12 @@ public class Cfg {
         if (h.equals(p.getString(INSTALLER, ""))) return true;
         return which.equals(OWNER) && h.equals(p.getString(OWNER, ""));
     }
+    /** true when this PIN is the installer PIN (not the owner PIN) */
+    public boolean isInstallerPin(String pin) { return hasPin(INSTALLER) && hash(pin).equals(p.getString(INSTALLER, "")); }
+    /** installer-only screens (Zigbee radio, 0.17.1): open for 15 min after the INSTALLER PIN was typed – the owner PIN never opens them */
+    static volatile long installerUntil;
+    public static void installerSignedIn(boolean yes) { installerUntil = yes ? System.currentTimeMillis() + 15 * 60_000L : 0; }
+    public static boolean installerActive() { return System.currentTimeMillis() < installerUntil; }
     private String hash(String pin) {
         try {
             byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest((hostId() + ":" + pin).getBytes(java.nio.charset.StandardCharsets.UTF_8));

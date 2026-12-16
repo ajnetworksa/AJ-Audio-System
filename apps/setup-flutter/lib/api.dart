@@ -288,6 +288,17 @@ class PanelApi {
     return m is Map ? '${m['result'] ?? ''}' : '';
   }
 
+  /// AJ Panel 0.17.1+: the panel's Zigbee radio – role (coordinator / router / waiting / off) and, for the router
+  /// firmware, its network. [cmd] = network status | network leave | network steer | version | info.
+  static Future<Map<String, dynamic>> zigbee(String ip, String token, {String? cmd}) async {
+    final r = await http
+        .get(_u(ip, '/api/zigbee').replace(queryParameters: cmd == null ? null : {'cmd': cmd}), headers: {'Authorization': 'Bearer $token'})
+        .timeout(const Duration(seconds: 15));
+    if (r.statusCode == 404) throw ApiException(404, 'This panel needs AJ Panel 0.17.1 or newer for the Zigbee page');
+    if (r.statusCode != 200) throw ApiException(r.statusCode, 'Panel said ${r.statusCode}: ${r.body}');
+    return Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)) as Map);
+  }
+
   static String chimeUrl(String ip) => 'http://$ip:$port/chime.wav';
 
   /// "Locate": the panel flashes its screen with its name + beeps (AJ Panel 0.8.3+; no login needed). [off] ends it.

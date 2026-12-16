@@ -163,6 +163,14 @@ module, and `-flash` only after the owner accepts that risk.
   7.5.2 flashed in one go (214 kB, 44 s) → **EZSP v13, EmberZNet 7.5.2.0**, IEEE unchanged, bootloader kept. Ready for
   Zigbee2MQTT: `serial: {port: tcp://192.168.8.156:6638, adapter: ember, baudrate: 115200, rtscts: false}`.
 
+### Router or coordinator – from the panel / Installer (AJ Panel 0.17.1)
+- A radio with the **Z3 router firmware** joins any coordinator that has Permit join open (searches every 10 s while not joined)
+  and stays on it after power cuts. To move it: remove it in Zigbee2MQTT (sends "leave"), or **Leave network** in the panel
+  (Settings → Zigbee radio, installer PIN) / AJ Installer (Rooms → panel → Zigbee radio) / `zigbee_fw.bat -routercmd "network leave"`;
+  then Permit join on the new coordinator only.
+- Admin endpoint `GET /api/zigbee[?cmd=version|info|network status|network leave|network steer]` (Bearer = MA admin token) →
+  `{bridge, serial, role: off|coordinator|router|waiting, detail, cmd?, answer?}`.
+
 ### If the radio is bricked – recovery with the cover open (SWD)
 A "bricked" radio is not broken hardware: the chip is fine, it just runs firmware we cannot talk to over the cable. The
 chip's debug port (SWD) always works (unless Tuya set the debug lock – then a full chip erase unlocks it).

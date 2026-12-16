@@ -3,6 +3,7 @@ import 'api.dart';
 import 'main.dart';
 import 'ui.dart';
 import 'logs.dart';
+import 'zigbee.dart';
 
 class RoomsPage extends StatefulWidget {
   final Session s;
@@ -311,6 +312,13 @@ class _RoomDetailState extends State<RoomDetail> {
               label: 'Sign in panel',
               icon: Icons.login,
               onPressed: info == null ? null : signInPanel,
+            ),
+            OutlineBtn(
+              label: 'Zigbee radio',
+              icon: Icons.hub_outlined,
+              onPressed: info == null
+                  ? null
+                  : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ZigbeePage(name: r.name, ip: r.ip!, token: api.token))),
             ),
             OutlineBtn(
               label: 'Panel log',

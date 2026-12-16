@@ -1550,8 +1550,8 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     // =================================================================================== PIN
     /** runs {@code ok} at once when no PIN is set, else after the owner (or installer) PIN */
     private void withPin(String which, Runnable ok) {
-        if (!cfg.hasPin(which) && !cfg.hasPin(Cfg.INSTALLER)) { ok.run(); return; }
-        keypad(Lang.s("enter_pin"), pin -> cfg.checkPin(which, pin), pin -> ok.run());
+        if (!cfg.hasPin(which) && !cfg.hasPin(Cfg.INSTALLER)) { Cfg.installerSignedIn(false); ok.run(); return; }
+        keypad(Lang.s("enter_pin"), pin -> cfg.checkPin(which, pin), pin -> { Cfg.installerSignedIn(cfg.isInstallerPin(pin)); ok.run(); });
     }
     /** number pad sheet: {@code accept} false = "wrong PIN", pad stays open; else the pad closes and {@code then} runs */
     private void keypad(String title, java.util.function.Predicate<String> accept, java.util.function.Consumer<String> then) {

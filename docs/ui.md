@@ -142,6 +142,15 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## R. Zigbee radio – installer only (AJ Panel 0.17.1, Installer 0.7.0)
+- **Panel:** Settings → **Zigbee radio** – the row exists only for 15 min after the **installer PIN** was typed (≡ or the gear);
+  the owner PIN never shows it. Shows **Radio**: Router / Coordinator – used by <HA address> / Coordinator firmware (nothing
+  connected) / Bridge off, and for a router its **Network** (`network status`: joined, channel, PAN). Buttons: Check again ·
+  **Leave network – join a new coordinator** (confirm dialog) · Search for an open network now. Note: firmware changes are a PC job.
+- **AJ Installer:** Rooms → panel → **Zigbee radio** – same information and buttons (needs the Music Assistant admin token like
+  every installer action), through the panel's admin endpoint `/api/zigbee` (C1).
+- Commands only reach the radio while no Home Assistant / Zigbee2MQTT client is connected (a coordinator in use is never touched).
+
 ## Q. Dimmer card, colour lights, cameras (AJ Panel 0.16.0)
 - **Dimmer card:** a vertical brightness bar at the end of the card – drag up/down (sent while dragging, every ~0.35 s), tap
   the rest of the card = on/off. Start side: name, "Dimmer" / "Colour light", bulb in the light's colour with a glow, big %.

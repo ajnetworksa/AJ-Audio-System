@@ -42,13 +42,16 @@ public class ZigbeeBridge {
     public String sig() { return sig(tty, port, allow, baud, rtscts); }
     static String sig(String tty, int port, String allow, int baud, boolean rtscts) { return tty + port + allow + "|" + baud + (rtscts ? "r" : "n"); }
 
+    /** the running bridge (for the installer's Zigbee page and /api/zigbee) */
+    static volatile ZigbeeBridge current;
+
     public void start() {
-        run = true;
+        run = true; current = this;
         new Thread(this::serve, "zb-bridge").start();
     }
 
     public void stop() {
-        run = false;
+        run = false; if (current == this) current = null;
         status = "off"; client = ""; serial = "";
         closeQuiet(cur);
         try { if (server != null) server.close(); } catch (Exception ignored) { }
@@ -106,6 +109,7 @@ public class ZigbeeBridge {
             int n;
             while (run && (n = in.read(b)) >= 0) {
                 if (n == 0) continue;
+                if (capturing) capture.append(new String(b, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1));
                 Socket s = cur;
                 if (s == null) continue;      // nobody listening: drop (ASH resends)
                 try {
@@ -134,6 +138,46 @@ public class ZigbeeBridge {
         } catch (Exception e) {
             if (s == cur) dropped(s, e);
         }
+    }
+
+    // ---------------------------------------------------------------- Z3 router firmware command line (0.17.1)
+    // A radio with the router firmware (docs/zigbee.md) runs on its own and answers short text commands at 115200:
+    // "version", "network status", "network leave", "network steer". Only while no Home Assistant / Zigbee2MQTT client is
+    // connected – then the radio is a coordinator in use and gets nothing from us.
+    private volatile boolean capturing;
+    private final StringBuffer capture = new StringBuffer();
+    static final java.util.List<String> ROUTER_CMDS = java.util.Arrays.asList("version", "info", "network status", "network leave", "network steer");
+
+    /** sends one router command and returns its printable answer; error text in brackets */
+    public static synchronized String routerCmd(String cmd, long waitMs) {
+        ZigbeeBridge z = current;
+        if (z == null || !z.run || z.out == null) return "[zigbee bridge is off]";
+        if (z.cur != null) return "[radio in use by " + client + "]";
+        if (!ROUTER_CMDS.contains(cmd)) return "[unknown command]";
+        try {
+            z.capture.setLength(0); z.capturing = true;
+            z.out.write(("\r\n" + cmd + "\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII)); z.out.flush();
+            Thread.sleep(waitMs);
+        } catch (Exception e) { return "[" + e.getMessage() + "]"; }
+        finally { z.capturing = false; }
+        StringBuilder t = new StringBuilder();
+        for (char c : z.capture.toString().toCharArray()) if (c == '\n' || (c >= 32 && c < 127)) t.append(c);
+        String r = t.toString().replace(cmd, "").replaceAll("(?m)^[>\\s]+$", "").replaceAll("\n{2,}", "\n").trim();
+        Log.i("zigbee router: " + cmd + " -> " + r.replace('\n', ' '));
+        return r;
+    }
+
+    /** what the radio is right now: {role, detail} – role = off | coordinator | router | waiting */
+    public static String[] role() {
+        ZigbeeBridge z = current;
+        if (z == null || !z.run) return new String[]{"off", status};
+        if (z.cur != null) return new String[]{"coordinator", "used by " + client};
+        String v = routerCmd("version", 1200);
+        if (v.toLowerCase().contains("stack ver") || v.toLowerCase().contains("router")) {
+            String n = routerCmd("network status", 1500);
+            return new String[]{"router", (v.split("\n")[0] + "\n" + n).trim()};
+        }
+        return new String[]{"waiting", "coordinator firmware – waiting for Home Assistant / Zigbee2MQTT (or no answer)"};
     }
 
     // per-connection diagnostics: how much came back from the radio and the first bytes each way (ASH frames)

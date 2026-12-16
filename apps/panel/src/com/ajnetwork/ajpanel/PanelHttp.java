@@ -262,6 +262,20 @@ public class PanelHttp {
                     reply(o, 200, "application/json; charset=utf-8", new JSONObject().put("result", svc.loginResult).put("ha_user", cfg.haUser()).toString().getBytes(StandardCharsets.UTF_8));
                     return;
                 }
+                case "/api/zigbee": {
+                    // installer: radio role (coordinator / router) and the router's network; ?cmd= runs one router command
+                    String cmd = args.get("cmd");
+                    JSONObject r = new JSONObject().put("bridge", ZigbeeBridge.status).put("serial", ZigbeeBridge.serial);
+                    if (cmd != null && !cmd.isEmpty()) {
+                        if (!ZigbeeBridge.ROUTER_CMDS.contains(cmd)) { reply(o, 400, "text/plain", "cmd: version | info | network status | network leave | network steer".getBytes()); return; }
+                        Log.i("setup: zigbee router command '" + cmd + "' from " + ip);
+                        r.put("cmd", cmd).put("answer", ZigbeeBridge.routerCmd(cmd, 2000));
+                    }
+                    String[] role = ZigbeeBridge.role();
+                    r.put("role", role[0]).put("detail", role[1]);
+                    reply(o, 200, "application/json; charset=utf-8", r.toString().getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
                 case "/api/adb_pair":
                     // Judian panels can't use device owner: ask for "Allow debugging" once (tap on the panel)
                     LocalAdb.pair(svc);

@@ -27,7 +27,7 @@ import android.widget.Toast;
  * Music screen) and the log only under Diagnostics. Same settings and actions as before.
  */
 public class SettingsActivity extends Activity implements PanelService.Listener {
-    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7;
+    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7, ZIGBEE = 8;
     private static final String[][] SECTIONS = {
             {"Status", "Connections at a glance"},
             {"Sign in", "Panel user for Home Assistant + Music"},
@@ -37,6 +37,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             {"Music", "Server, panel name, sound"},
             {"Updates", "AJ Panel version"},
             {"Diagnostics", "Log for support"},
+            {"Zigbee radio", "Installer: coordinator or router, network"},
     };
 
     private Cfg cfg;
@@ -93,6 +94,8 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         LinearLayout panes = new LinearLayout(this);
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
         for (int i = 0; i < SECTIONS.length; i++) list.addView(sectionRow(i));
+        // installer-only sections: only after the INSTALLER PIN (not the owner PIN)
+        rows[ZIGBEE].setVisibility(Cfg.installerActive() ? View.VISIBLE : View.GONE);
         ScrollView listScroll = new ScrollView(this); listScroll.setVerticalScrollBarEnabled(false);
         listScroll.addView(list);
         body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
@@ -140,6 +143,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             case MUSIC: buildMusic(); break;
             case UPDATES: buildUpdates(); break;
             case DIAG: buildDiag(); break;
+            case ZIGBEE: if (Cfg.installerActive()) buildZigbee(); break;
             default: break;
         }
         bodyScroll.scrollTo(0, 0);
@@ -330,6 +334,45 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         c.addView(logView, wrap());
         Button refresh = plain(c, "Refresh");
         refresh.setOnClickListener(v -> refreshLive());
+    }
+
+    // ------------------------------------------------------------------ Zigbee radio (installer only, 0.17.1)
+    private void buildZigbee() {
+        LinearLayout c = card("The panel's own Zigbee radio. Coordinator = Home Assistant / Zigbee2MQTT uses it through this panel. "
+                + "Router = it extends another coordinator's network on its own (docs/zigbee.md).");
+        TextView role = info(c, "Radio"), net = info(c, "Network");
+        Runnable check = () -> {
+            role.setText("checking…"); net.setText("");
+            new Thread(() -> {
+                String[] r = ZigbeeBridge.role();
+                runOnUiThread(() -> {
+                    switch (r[0]) {
+                        case "router": role.setText("Router"); net.setText(r[1]); break;
+                        case "coordinator": role.setText("Coordinator – " + r[1]); net.setText("managed by Home Assistant / Zigbee2MQTT"); break;
+                        case "off": role.setText("Bridge off"); net.setText(r[1]); break;
+                        default: role.setText("Coordinator firmware"); net.setText(r[1]);
+                    }
+                });
+            }, "zb-check").start();
+        };
+        Button refresh = plain(c, "Check again");
+        refresh.setOnClickListener(v -> check.run());
+        Button leave = plain(c, "Leave network – join a new coordinator");
+        leave.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Leave the Zigbee network?")
+                .setMessage("Router only. The radio leaves its network and joins the next coordinator that has 'Permit join' open – open it only on the right one.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Leave", (d, w) -> new Thread(() -> {
+                    String a = ZigbeeBridge.routerCmd("network leave", 2500);
+                    runOnUiThread(() -> { Toast.makeText(this, a.isEmpty() ? "Sent" : a, Toast.LENGTH_LONG).show(); check.run(); });
+                }, "zb-leave").start()).show());
+        Button steer = plain(c, "Search for an open network now");
+        steer.setOnClickListener(v -> new Thread(() -> {
+            String a = ZigbeeBridge.routerCmd("network steer", 2500);
+            runOnUiThread(() -> { Toast.makeText(this, a.isEmpty() ? "Searching…" : a, Toast.LENGTH_LONG).show(); check.run(); });
+        }, "zb-steer").start());
+        small(c, "Changing the radio firmware (coordinator ⇄ router) is done from a PC: tools\\zigbee_fw.bat.");
+        check.run();
     }
 
     private void saveDash(java.util.Map<String, String> m) {
