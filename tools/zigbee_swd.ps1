@@ -48,7 +48,7 @@ if (-not ($st | Where-Object { $_.Status -eq "OK" })) {
 }
 
 function Ocd($cmds, $tag) {
-    $a = @("-s", $scripts, "-f", "interface/stlink.cfg", "-c", "transport select hla_swd", "-c", "adapter speed $speed",
+    $a = @("-s", $scripts, "-f", "interface/stlink.cfg", "-c", "adapter speed $speed",
            "-f", "target/efm32.cfg", "-c", "init", "-c", "halt") + $cmds + @("-c", "shutdown")
     # Start-Process keeps OpenOCD's messages (it writes them to stderr) as plain text - PowerShell 5 mangles them otherwise
     $q = $a | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
