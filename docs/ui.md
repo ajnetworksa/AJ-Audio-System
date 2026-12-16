@@ -151,6 +151,9 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
   volumes, saved groups and Take a break. The whole-group slider and the Break pill are no longer on the main screen.
 - Nothing playing: the previous idle screen stays (big clock, "Playing in other rooms" with Join, Browse/Group).
 - 4" panels (height < 520 dp): smaller card, buttons and text.
+- **0.17.3: also for other apps on this panel** (Bluetooth, YouTube, the vendor player …) while Music Assistant plays nothing
+  here: their cover, title, progress; ⏮ ⏯ ⏭ control that app (media session, needs the notification listener the deploy
+  script allows); Vol−/+ = the panel's own speaker; **Rooms** = Share to other rooms. Stays while that app is paused.
 
 ## R. Zigbee radio – installer only (AJ Panel 0.17.1, Installer 0.7.0)
 - **Panel:** Settings → **Zigbee radio** – the row exists only for 15 min after the **installer PIN** was typed (≡ or the gear);

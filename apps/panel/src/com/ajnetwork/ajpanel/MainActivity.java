@@ -208,6 +208,8 @@ public class MainActivity extends Activity implements PanelService.Listener {
         Date d = new Date();
         String t = new SimpleDateFormat("HH:mm", Locale.US).format(d);
         if (railClock != null) railClock.setText(t);
+        // another app on this panel (Bluetooth, YouTube …): appear / move its progress / disappear without waiting for an event
+        if (page == NOW && player != null && n != null && !n.active() && (localNow != null || MediaListener.current(this) != null)) render();
         if (idleClock != null) {
             idleClock.setText(t);
             idleDate.setText(new SimpleDateFormat("EEEE, d MMMM", Lang.locale()).format(d));
@@ -395,10 +397,16 @@ public class MainActivity extends Activity implements PanelService.Listener {
         info.addView(plTitle, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout tr = new LinearLayout(this); tr.setGravity(Gravity.CENTER);
         int big = small ? 56 : 68, sm = small ? 48 : 56;
-        FrameLayout prev = iconButton(this, PREV, sm, small ? 24 : 28, 0, Lang.tr("Previous")); prev.setOnClickListener(v -> act(s -> s.groupCmd("previous")));
-        plPlay = iconButton(this, PAUSE, big, small ? 24 : 28, 0, Lang.tr("Play or pause")); plPlay.setOnClickListener(v -> act(PanelService::playPause));
+        FrameLayout prev = iconButton(this, PREV, sm, small ? 24 : 28, 0, Lang.tr("Previous"));
+        prev.setOnClickListener(v -> { if (local()) localNow.mc.getTransportControls().skipToPrevious(); else act(s -> s.groupCmd("previous")); });
+        plPlay = iconButton(this, PAUSE, big, small ? 24 : 28, 0, Lang.tr("Play or pause"));
+        plPlay.setOnClickListener(v -> {
+            if (local()) { if (localNow.playing) localNow.mc.getTransportControls().pause(); else localNow.mc.getTransportControls().play(); h.postDelayed(this::render, 400); }
+            else act(PanelService::playPause);
+        });
         plPlay.setBackground(outline(this, 0x00000000, TEXT, big)); plPlay.setClickable(true);
-        FrameLayout next = iconButton(this, NEXT, sm, small ? 24 : 28, 0, Lang.tr("Next")); next.setOnClickListener(v -> act(s -> s.groupCmd("next")));
+        FrameLayout next = iconButton(this, NEXT, sm, small ? 24 : 28, 0, Lang.tr("Next"));
+        next.setOnClickListener(v -> { if (local()) localNow.mc.getTransportControls().skipToNext(); else act(s -> s.groupCmd("next")); });
         tr.addView(prev); tr.addView(plPlay, side(big, big, small ? 22 : 40)); tr.addView(next, side(sm, sm, small ? 22 : 40));
         info.addView(tr, top(-1, -2, small ? 8 : 14));
         plProgress = new Slider(this).thumb(false);
@@ -419,7 +427,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
         FrameLayout mu = iconButton(this, NOTE, bs, small ? 26 : 30, 0, Lang.tr("Music"));
         mu.setOnClickListener(v -> show(MUSIC));
         FrameLayout ro = iconButton(this, GROUP, bs, small ? 26 : 30, 0, Lang.tr("Rooms"));
-        ro.setOnClickListener(v -> openGroupSheet());
+        ro.setOnClickListener(v -> { if (local()) openShareSheet(); else openGroupSheet(); });
         FrameLayout vu = iconButton(this, VOL_UP, bs, small ? 26 : 30, 0, Lang.tr("Volume up"));
         vu.setOnClickListener(v -> stepVolume(5));
         FrameLayout[] bb = {vd, mu, ro, vu};
@@ -432,7 +440,18 @@ public class MainActivity extends Activity implements PanelService.Listener {
         content.addView(player, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    /** another app (Bluetooth, YouTube …) plays on this panel and Music Assistant does not */
+    private MediaListener.Local localNow;
+    private boolean local() { return localNow != null && localNow.mc != null && !n.active(); }
+
     private void stepVolume(int d) {
+        if (local()) {   // the panel's own speaker
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, d > 0 ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER, 0);
+            int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            plVol.setText(Lang.tr("Volume ") + Math.round(100f * am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / Math.max(1, max)));
+            return;
+        }
         int v = Math.max(0, Math.min(100, (n.volume < 0 ? 30 : n.volume) + d));
         n.volume = v;
         plVol.setText(Lang.tr("Volume ") + v);
@@ -473,9 +492,26 @@ public class MainActivity extends Activity implements PanelService.Listener {
     private void renderNow() {
         boolean act = n.active();
         backdrop.set(act ? art : null);
-        idleRow.setVisibility(act ? View.GONE : View.VISIBLE);
-        player.setVisibility(act ? View.VISIBLE : View.GONE);
-        moveBanners(act ? playerBannerSlot : idleBannerSlot);
+        localNow = act ? null : MediaListener.current(this);
+        boolean show = act || localNow != null;
+        if (!act && localNow != null) backdrop.set(localNow.art);
+        idleRow.setVisibility(show ? View.GONE : View.VISIBLE);
+        player.setVisibility(show ? View.VISIBLE : View.GONE);
+        moveBanners(show ? playerBannerSlot : idleBannerSlot);
+        if (!act && localNow != null) {
+            MediaListener.Local l = localNow;
+            plArt.set(l.art);
+            plTitle.setText((l.title.isEmpty() ? l.app : l.title) + (l.artist.isEmpty() ? "" : "   " + l.artist));
+            plZone.setText(l.app + " · " + myName());
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            plVol.setText(Lang.tr("Volume ") + Math.round(100f * am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / Math.max(1, max)));
+            boolean dur = l.durationMs > 0 && l.positionMs >= 0;
+            plProgress.setValue(dur ? (int) Math.min(100, 100 * l.positionMs / l.durationMs) : 0);
+            plElapsed.setText(dur ? Ui.fmt(l.positionMs / 1000.0) : "");
+            plDuration.setText(dur ? Ui.fmt(l.durationMs / 1000.0) : "");
+            iconOf(plPlay).set(l.playing ? PAUSE : PLAY);
+        }
         if (act) {
             plArt.set(art);
             String who = n.artist.isEmpty() ? "" : "   " + n.artist;

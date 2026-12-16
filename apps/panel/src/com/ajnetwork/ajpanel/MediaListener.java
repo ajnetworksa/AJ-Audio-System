@@ -21,10 +21,23 @@ public class MediaListener extends NotificationListenerService {
     public static class Local {
         public String pkg = "", app = "", title = "", artist = "";
         public android.graphics.Bitmap art;
+        // for the simple player (0.17.3): control it and show its progress
+        public MediaController mc;
+        public boolean playing;
+        public long positionMs = -1, durationMs = -1;
+    }
+
+    /** like {@link #playing} but also a paused app (so the player stays while paused); playing wins */
+    public static Local current(Context c) {
+        Local p = playing(c);
+        if (p != null) return p;
+        return find(c, true);
     }
 
     /** the other app that is playing right now on this panel, or null */
-    public static Local playing(Context c) {
+    public static Local playing(Context c) { return find(c, false); }
+
+    private static Local find(Context c, boolean pausedToo) {
         try {
             MediaSessionManager m = (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
             List<MediaController> l = m.getActiveSessions(new ComponentName(c, MediaListener.class));
@@ -39,8 +52,14 @@ public class MediaListener extends NotificationListenerService {
                     if (np != null && np.active()) continue;
                 }
                 PlaybackState st = mc.getPlaybackState();
-                if (st == null || st.getState() != PlaybackState.STATE_PLAYING) continue;
+                if (st == null) continue;
+                boolean on = st.getState() == PlaybackState.STATE_PLAYING;
+                if (!on && !(pausedToo && st.getState() == PlaybackState.STATE_PAUSED)) continue;
                 Local x = new Local();
+                x.mc = mc; x.playing = on;
+                x.positionMs = st.getPosition();
+                if (on && st.getLastPositionUpdateTime() > 0 && x.positionMs >= 0)
+                    x.positionMs += (long) ((android.os.SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime()) * st.getPlaybackSpeed());
                 x.pkg = mc.getPackageName();
                 x.app = label(c, x.pkg);
                 MediaMetadata md = mc.getMetadata();
@@ -50,6 +69,8 @@ public class MediaListener extends NotificationListenerService {
                     x.title = t == null ? "" : t.toString();
                     x.artist = a == null ? "" : a.toString();
                     x.art = ShareArt.from(md);
+                    x.durationMs = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+                    if (pausedToo && !on && x.title.isEmpty()) continue;   // a paused session without a song is not worth a player
                 }
                 return x;
             }
