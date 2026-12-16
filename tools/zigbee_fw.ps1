@@ -15,6 +15,9 @@
 #   zigbee_fw.bat -identify           READ ONLY: asks the radio "what are you?" in every way (EmberZNet at 115200/230400/460800,
 #                                         Gecko bootloader, CPC, Spinel, router), with and without RTS/CTS - after a flash
 #                                         that does not answer. Writes nothing.
+#   zigbee_fw.bat -flash <file.gbl> -fromboot   for a radio that already sits in its bootloader (e.g. after
+#                                         zigbee_swd.bat -erase): checks the bootloader answers, uses the last network
+#                                         backup on this PC, flashes through the bootloader.
 #   -panel <ip>   REQUIRED (no default, so a panel in daily use is never flashed by mistake)
 #   -baud 115200 -flow rtscts|none         how the radio talks NOW (default: Tuya firmware = 115200 + rtscts)
 #   -newbaud / -newflow                    how the NEW firmware talks after -flash/-revert (default: same as now)
@@ -24,7 +27,7 @@
 # Output: tools\zigbee_backup\<ip>_fw_<date>\  (git-ignored; zigbee_network.json holds the network key - keep it private)
 param([string]$panel = "", [string]$flash = "", [string]$revert = "", [switch]$restorenet, [switch]$probe, [switch]$identify,
       [int]$baud = 115200, [ValidateSet("rtscts", "none")][string]$flow = "rtscts",
-      [int]$newbaud = 0, [string]$newflow = "")
+      [int]$newbaud = 0, [string]$newflow = "", [switch]$fromboot)
 if (-not $panel) { Write-Host "Say which panel: zigbee_fw.bat -panel 192.168.8.60  (S10A_EN test panel)" -ForegroundColor Red; exit 1 }
 if ($newbaud -le 0) { $newbaud = $baud }
 if (-not $newflow) { $newflow = $flow }
@@ -77,7 +80,9 @@ function Flasher([string]$dir, [string]$fw) {
   $exe = Join-Path $venv "Scripts\universal-silabs-flasher.exe"
   $help = (& $exe --help 2>&1 | Out-String)
   $log = Join-Path $dir "flash_log.txt"
-  if ($help -match "--probe-methods") {
+  if ($fromboot) {
+    & $exe --device $sock --probe-methods "bootloader:115200" flash --firmware $fw --allow-cross-flashing 2>&1 | Tee-Object $log | Out-Host
+  } elseif ($help -match "--probe-methods") {
     & $exe --device $sock --probe-methods "ezsp:$baud" flash --firmware $fw 2>&1 | Tee-Object $log | Out-Host
   } else {
     & $exe --device $sock --probe-method ezsp flash --firmware $fw --allow-cross-flashing 2>&1 | Tee-Object $log | Out-Host
@@ -134,8 +139,20 @@ foreach ($f in ($found -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 
 if (Test-Path (Join-Path $dir "tuya_fw")) { Write-Host "  copied Tuya firmware file(s) -> $dir\tuya_fw  (keep them: they are the way back)" -ForegroundColor Green }
 else { Write-Host "  no Tuya radio-firmware file on the panel (the gateway downloads it from the Tuya cloud only when updating)." }
 
-$bl = Probe $dir $baud
-$net = NetBackup $dir
+if ($fromboot -and $flash) {
+  # radio has no application: only the Gecko bootloader answers (115200, no flow control)
+  Cfg "--es zigbee_flow none --ei zigbee_baud 115200"; Start-Sleep 4
+  $exe = Join-Path $venv "Scripts\universal-silabs-flasher.exe"; $null = Py
+  $pb = Join-Path $dir "bootloader_probe.txt"
+  & $exe --device $sock --probe-methods "bootloader:115200" probe 2>&1 | Tee-Object $pb | Out-Host
+  $bl = if ((Get-Content $pb -Raw -ErrorAction SilentlyContinue) -match "(?i)Detected.*bootloader") { "yes" } else { "unknown" }
+  $prev = Get-ChildItem $root -Recurse -Filter zigbee_network.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+  $net = [bool]$prev
+  if ($net) { Copy-Item $prev.FullName (Join-Path $dir "zigbee_network_used.json"); Write-Host "  using the last network backup: $($prev.FullName)" }
+} else {
+  $bl = Probe $dir $baud
+  $net = NetBackup $dir
+}
 Write-Host ("  network backup: " + $(if ($net) { "OK ($dir\zigbee_network.json)" } else { "FAILED (see radio_backup_log.txt)" }))
 
 if ($restorenet) {
