@@ -375,6 +375,16 @@ public class HaTest {
         check(YouTube.parse("https://example.com/watch?v=dQw4w9WgXcQ") == null && YouTube.parse("hello") == null && YouTube.parse("https://notyoutube.com/watch?v=dQw4w9WgXcQ") == null, "other links ignored");
         check(YouTube.parse("https://www.youtube.com/watch?v=short") == null, "bad video id ignored");
 
+        // 0.17: cover looks
+        check(Dash.SHUTTER.equals(Dash.coverStyle(Dash.GATE, "garage", "Garage Door")), "garage door → roll-up shutter");
+        check(Dash.SLIDE.equals(Dash.coverStyle(Dash.GATE, "gate", "Main Gate")), "gate → sliding");
+        check(Dash.SLIDE.equals(Dash.coverStyle(Dash.GATE, "", "Sliding garage door")), "sliding in the name wins");
+        check(Dash.SHUTTER.equals(Dash.coverStyle(Dash.GATE, "", "Garage")), "garage without class → shutter");
+        check(Dash.SIDE.equals(Dash.coverStyle(Dash.COVER, "curtain", "Bedroom Curtain")), "curtain → sideways");
+        check(Dash.DOWN.equals(Dash.coverStyle(Dash.COVER, "blind", "Office Blind")), "blind → up/down");
+        check(Dash.DOWN.equals(Dash.coverStyle(Dash.COVER, "", "Kitchen Roller")), "roller in the name → up/down");
+        check(Dash.SIDE.equals(Dash.coverStyle(Dash.COVER, "", "Majlis")), "unknown cover → curtain");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }

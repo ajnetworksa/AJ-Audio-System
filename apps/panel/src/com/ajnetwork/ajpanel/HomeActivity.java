@@ -1466,6 +1466,20 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                 setPanel("favs", arr(l)); }
             else { List<String> h = strs(cfg.panelData().optJSONArray("hide")); if (!h.contains(t.id)) h.add(t.id); setPanel("hide", arr(h)); }
         }));
+        // garage door / gate: roll-up shutter or sliding; curtain: opens sideways or rolls up/down (0.17, key "styles")
+        if (!t.style.isEmpty()) {
+            boolean gate = t.kind.equals(Dash.GATE);
+            String[] ids = gate ? new String[]{Dash.SHUTTER, Dash.SLIDE} : new String[]{Dash.SIDE, Dash.DOWN};
+            String[] labs = new String[2];
+            for (int i = 0; i < 2; i++) labs[i] = (ids[i].equals(t.style) ? "✓ " : "") + Lang.s("look_" + ids[i]);
+            card.addView(label(Lang.s("look_cover")));
+            card.addView(buttons(labs, i -> {
+                closeSheet();
+                JSONObject o = cfg.panelData().optJSONObject("styles"); if (o == null) o = new JSONObject();
+                try { o.put(t.id, ids[i]); } catch (Exception ignored) { }
+                setPanel("styles", o);
+            }));
+        }
         card.addView(buttons(new String[]{Lang.s("earlier"), Lang.s("later")}, i -> {
             int dir = i == 0 ? -1 : 1;
             if (ctx == HOME) { List<String> l = favIds(); move(l, t.id, dir); setPanel("favs", arr(l)); return; }

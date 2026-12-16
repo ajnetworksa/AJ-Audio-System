@@ -257,7 +257,7 @@ public final class Tiles {
                     break;
                 case Dash.COVER: {
                     float bh = uf(28), by = bottom - bh;
-                    drawCurtain(c, W, top, by - uf(8), a.optInt("current_position", "open".equals(st) ? 100 : 0), tn);
+                    drawCover(c, W, top, by - uf(8), a.optInt("current_position", "open".equals(st) || "opening".equals(st) ? 100 : 0), tn);
                     String[] lab = {Lang.s("open_cmd"), Lang.s("stop"), Lang.s("close_cmd")}, act = {"open", "stop", "close"};
                     float gap = uf(6), bw = (W - 2 * pad - 2 * gap) / 3;
                     small.setColor(tn.text);
@@ -348,6 +348,70 @@ public final class Tiles {
             c.drawPath(sp, p); p.setShader(null);
             p.setColor(on ? 0xFFFFC53D : (skin.dark ? 0xFF5A5E66 : 0xFFB8BEC7));
             r.set(cx - sw * 0.93f, sy - sh * 0.3f, cx + sw * 0.93f, sy + sh * 0.3f); c.drawArc(r, 0, 180, true, p);
+        }
+
+        /** the cover's picture follows its look (0.17): roll-up shutter, sliding gate, blind (up/down) or curtain (sideways) */
+        private void drawCover(Canvas c, float W, float top, float bottom, int pos, Skin.Tone tn) {
+            pos = Math.max(0, Math.min(100, pos));
+            switch (t.style) {
+                case Dash.SHUTTER: drawShutter(c, W, top, bottom, pos, tn); return;
+                case Dash.SLIDE: drawSlide(c, W, top, bottom, pos, tn); return;
+                case Dash.DOWN: drawBlind(c, W, top, bottom, pos, tn); return;
+                default: drawCurtain(c, W, top, bottom, pos, tn);
+            }
+        }
+
+        private final Paint ps = new Paint(Paint.ANTI_ALIAS_FLAG);
+        { ps.setStyle(Paint.Style.STROKE); ps.setStrokeCap(Paint.Cap.ROUND); }
+
+        /** garage roll-up door: box on top, slats come down over the dark opening */
+        private void drawShutter(Canvas c, float W, float top, float bottom, int pos, Skin.Tone tn) {
+            float h = bottom - top; if (h < uf(26)) return;
+            float w = Math.min(W * 0.62f, h * 1.7f), x0 = (W - w) / 2, box = uf(7), y1 = top + box;
+            p.setColor(skin.dark ? 0xFF0A0C0F : 0xFF3A4048); r.set(x0, y1, x0 + w, bottom); c.drawRect(r, p);          // opening
+            float dh = Math.max(uf(3), (bottom - y1) * (1 - pos / 100f));
+            p.setColor(tn.glow); r.set(x0, y1, x0 + w, y1 + dh); c.drawRect(r, p);                                    // door
+            ps.setColor(tn.sub); ps.setAlpha(120); ps.setStrokeWidth(uf(1));
+            for (float y = y1 + uf(5); y < y1 + dh - uf(2); y += uf(5)) c.drawLine(x0 + uf(2), y, x0 + w - uf(2), y, ps);
+            ps.setAlpha(255);
+            p.setColor(tn.sub); r.set(x0, y1 + dh - uf(2.5f), x0 + w, y1 + dh); c.drawRect(r, p);                     // bottom bar
+            r.set(x0 - uf(4), top, x0 + w + uf(4), y1); c.drawRoundRect(r, uf(2), uf(2), p);                             // roll box
+            r.set(x0 - uf(4), y1, x0, bottom); c.drawRect(r, p); r.set(x0 + w, y1, x0 + w + uf(4), bottom); c.drawRect(r, p); // side rails
+        }
+
+        /** sliding gate: posts and a track, the barred gate moves to the side and disappears behind the post */
+        private void drawSlide(Canvas c, float W, float top, float bottom, int pos, Skin.Tone tn) {
+            float h = bottom - top; if (h < uf(26)) return;
+            float w = Math.min(W * 0.62f, h * 2.0f), x0 = (W - w) / 2, post = uf(5), gt = top + h * 0.12f, gb = bottom - uf(4);
+            p.setColor(tn.sub); r.set(x0 - post * 2, bottom - uf(3), x0 + w + post * 2, bottom); c.drawRoundRect(r, uf(1.5f), uf(1.5f), p);   // track
+            float off = (w - post) * pos / 100f * (rtl ? -1 : 1);
+            c.save(); c.clipRect(x0, top, x0 + w, bottom);
+            float gx = x0 + off;
+            ps.setColor(tn.glow); ps.setStrokeWidth(uf(2.5f));
+            r.set(gx + uf(1.5f), gt, gx + w - uf(1.5f), gb); c.drawRoundRect(r, uf(2), uf(2), ps);                       // frame
+            ps.setStrokeWidth(uf(1.6f));
+            for (float x = gx + uf(8); x < gx + w - uf(4); x += uf(7)) c.drawLine(x, gt, x, gb, ps);                       // bars
+            c.drawLine(gx, gt + (gb - gt) * 0.5f, gx + w, gt + (gb - gt) * 0.5f, ps);                                     // middle rail
+            c.restore();
+            p.setColor(tn.sub);
+            r.set(x0 - post, top, x0, bottom); c.drawRoundRect(r, uf(1.5f), uf(1.5f), p);
+            r.set(x0 + w, top, x0 + w + post, bottom); c.drawRoundRect(r, uf(1.5f), uf(1.5f), p);
+        }
+
+        /** blind / roller shade: rail on top, the fabric rolls down over the window */
+        private void drawBlind(Canvas c, float W, float top, float bottom, int pos, Skin.Tone tn) {
+            float h = bottom - top; if (h < uf(26)) return;
+            float w = Math.min(W * 0.62f, h * 1.5f), x0 = (W - w) / 2, y1 = top + uf(5);
+            p.setColor(skin.dark ? 0xFF0F2522 : 0xFFE8FAFB); r.set(x0, y1, x0 + w, bottom); c.drawRoundRect(r, uf(3), uf(3), p);   // window
+            ps.setColor(skin.dark ? 0x33FFFFFF : 0x22000000); ps.setStrokeWidth(uf(1.5f));
+            c.drawLine(x0 + w / 2, y1, x0 + w / 2, bottom, ps); c.drawLine(x0, y1 + (bottom - y1) / 2, x0 + w, y1 + (bottom - y1) / 2, ps);
+            float dh = Math.max(uf(2), (bottom - y1) * (1 - pos / 100f) * 0.96f);
+            p.setColor(tn.glow); r.set(x0 + uf(1), y1, x0 + w - uf(1), y1 + dh); c.drawRect(r, p);                    // fabric
+            ps.setColor(tn.sub); ps.setAlpha(70); ps.setStrokeWidth(uf(1));
+            for (float y = y1 + uf(8); y < y1 + dh - uf(3); y += uf(8)) c.drawLine(x0 + uf(3), y, x0 + w - uf(3), y, ps);
+            ps.setAlpha(255);
+            p.setColor(tn.sub); r.set(x0 - uf(1), y1 + dh - uf(1), x0 + w + uf(1), y1 + dh + uf(2.5f)); c.drawRoundRect(r, uf(1.5f), uf(1.5f), p); // bottom bar
+            r.set(x0 - w * 0.05f, top, x0 + w * 1.05f, y1); c.drawRoundRect(r, uf(2), uf(2), p);                           // head rail
         }
 
         private void drawCurtain(Canvas c, float W, float top, float bottom, int pos, Skin.Tone tn) {

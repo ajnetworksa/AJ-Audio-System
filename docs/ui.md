@@ -156,6 +156,10 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
   **+ Add a tile** (all tiles by room + scenes), **Automatic** (back to the room's own tiles).
 - **Long press a tile** → its sheet has **✎ Edit** (PIN). On Home: ★ Remove from Home, ◀ Earlier / Later ▶ (no hide – it only leaves
   Home, the device stays in its room). On a room / Scenes page: ☆ Add to Home / ★ Remove from Home, Hide everywhere on this panel, ◀ Earlier / Later ▶
+- **Garage doors, gates and curtains (0.17):** the card picture follows the cover's look – **roll-up shutter** (slats come down over
+  the opening) or **sliding gate** (barred gate slides behind the post) for garage doors/gates, **curtain** (two halves open
+  sideways) or **blind** (rolls up/down) for curtains. Automatic from HA's device class and the name (garage → shutter, gate →
+  sliding, blind/shade/roller → blind, curtain → curtain); the owner changes it per tile: long press → ✎ Edit → **Look** (key `styles`).
   (order on the page it was opened from: Home, Scenes, or its room). **Long press a room card** (PIN): Earlier / Later, Hide.
 - **Hidden on this panel:** hidden rooms and tiles with **Show**.
 - Everything is stored per panel in HA (C6 keys `favs`, `hide`, `rooms_hide`, `rooms_order`, `order`, `scenes_order`, `home_energy`).

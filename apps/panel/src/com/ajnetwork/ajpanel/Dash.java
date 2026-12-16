@@ -24,6 +24,7 @@ import java.util.Set;
  *   "order": {"living_room": ["light.a", "cover.b"]}, "rooms_order": ["living_room", "kitchen"],
  *   "favs": ["light.a", "climate.ac", …],         Home tiles (default: picked from this room)
  *   "scenes_order": ["scene.a", …],  "home_energy": true,   Scenes page order; energy card on Home (default off, 0.15)
+ *   "styles": {"cover.garage": "slide"},          cover look: shutter / slide (gates), side / down (curtains) – 0.17
  *   "move": {"switch.x": "kitchen"} }             put an entity into another room
  * </pre>
  * Site-wide settings come first, the panel's own settings override them.
@@ -87,6 +88,8 @@ public class Dash {
     public static class Tile {
         public final String id, kind;
         public String name, area = "";
+        /** how a cover is drawn (0.17): SHUTTER / SLIDE for gates and garage doors, SIDE / DOWN for curtains; "" = not a cover */
+        public String style = "";
         Tile(String id, String kind, String name) { this.id = id; this.kind = kind; this.name = name; }
         public String domain() { int i = id.indexOf('.'); return i < 0 ? id : id.substring(0, i); }
         @Override public String toString() { return kind + ":" + id; }
@@ -178,6 +181,23 @@ public class Dash {
     static boolean isNoise(String id, String name) {
         String low = (id + " " + name).toLowerCase(Locale.ROOT);
         return low.matches("(?s).*0x[0-9a-f]{8,}.*") || any(low, NOISE);
+    }
+
+    /** cover looks (0.17): roll-up shutter or sliding gate; curtain that opens sideways or a blind that rolls up/down */
+    public static final String SHUTTER = "shutter", SLIDE = "slide", SIDE = "side", DOWN = "down";
+    private static final String[] SLIDE_WORDS = {"slid", "gate", "بوابة"}, DOWN_WORDS = {"blind", "shade", "roller", "shutter", "awning", "رول", "شتر"};
+    /** automatic look from HA's device_class and the name; the owner can change it per panel (Edit → Look, key "styles") */
+    static String coverStyle(String kind, String dc, String name) {
+        String low = name.toLowerCase(Locale.ROOT);
+        if (kind.equals(GATE)) {
+            if (low.contains("slid") || low.contains("منزلق")) return SLIDE;
+            if (dc.equals("garage") || low.contains("garage") || low.contains("shutter") || low.contains("roll")) return SHUTTER;
+            if (dc.equals("gate") || any(low, SLIDE_WORDS)) return SLIDE;
+            return SHUTTER;
+        }
+        if (dc.equals("curtain")) return SIDE;
+        if (dc.equals("blind") || dc.equals("shade") || dc.equals("shutter") || dc.equals("awning") || dc.equals("window")) return DOWN;
+        return any(low, DOWN_WORDS) && !low.contains("curtain") ? DOWN : SIDE;
     }
 
     /** tile kind for one entity, "" = not a tile (sensors etc. are used elsewhere) */
@@ -357,6 +377,7 @@ public class Dash {
             if (name.isEmpty()) name = cleanName(s(attrs, "friendly_name"), area.isEmpty() ? "" : areaName.get(area), id);
             Tile t = new Tile(id, kind, name);
             t.area = area;
+            if (domain.equals("cover")) { String cs = map(ov, "styles", id); t.style = cs.isEmpty() ? coverStyle(kind, dc, id + " " + s(attrs, "friendly_name")) : cs; }
             d.tiles.put(id, t);
             // Scenes page (0.14): scenes/scripts of a room, plus ones with the HA label "AJ show" (aj_show) – not every
             // scene of the house; restricted panels: also the ones labelled for this panel's user

@@ -104,6 +104,11 @@ public final class Lang {
         t("remove_home", "Remove from Home", "إزالة من الرئيسية");
         t("add_home", "Add to Home", "إضافة للرئيسية");
         t("hide_here", "Hide on this panel", "إخفاء على هذه اللوحة");
+        t("look_cover", "Look", "الشكل");
+        t("look_shutter", "Roll-up shutter", "باب رول (شتر)");
+        t("look_slide", "Sliding gate", "بوابة منزلقة");
+        t("look_side", "Curtain (sideways)", "ستارة (جانبية)");
+        t("look_down", "Blind (up / down)", "ستارة رول (أعلى / أسفل)");
         t("hide_tile", "Hide everywhere on this panel", "إخفاء من كل الصفحات على هذه اللوحة");
         t("earlier", "◀ Earlier", "◀ قبل");
         t("later", "Later ▶", "بعد ▶");
