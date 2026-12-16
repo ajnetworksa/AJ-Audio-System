@@ -156,13 +156,13 @@ public class ZigbeeBridge {
         if (!ROUTER_CMDS.contains(cmd)) return "[unknown command]";
         try {
             z.capture.setLength(0); z.capturing = true;
-            z.out.write(("\r\n" + cmd + "\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII)); z.out.flush();
+            z.out.write((cmd + "\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII)); z.out.flush();
             Thread.sleep(waitMs);
         } catch (Exception e) { return "[" + e.getMessage() + "]"; }
         finally { z.capturing = false; }
         StringBuilder t = new StringBuilder();
         for (char c : z.capture.toString().toCharArray()) if (c == '\n' || (c >= 32 && c < 127)) t.append(c);
-        String r = t.toString().replace(cmd, "").replaceAll("(?m)^[>\\s]+$", "").replaceAll("\n{2,}", "\n").trim();
+        String r = t.toString().replace(cmd, "").replaceAll("(?m)^.*Unknown command.*$", "").replaceAll("(?m)^[> ]+", "").replaceAll("(?m)^[>\\s]+$", "").replaceAll("\n{2,}", "\n").trim();
         Log.i("zigbee router: " + cmd + " -> " + r.replace('\n', ' '));
         return r;
     }

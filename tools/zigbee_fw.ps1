@@ -117,7 +117,7 @@ function RouterCmd([string]$cmd, [int]$waitMs = 2500) {
   # text command to the Z3 router firmware's mini command line, through the panel's bridge
   try {
     $c = New-Object System.Net.Sockets.TcpClient($panel, 6638); $st = $c.GetStream(); $st.ReadTimeout = 500
-    $b = [Text.Encoding]::ASCII.GetBytes("`r`n$cmd`r`n"); $st.Write($b, 0, $b.Length)
+    $b = [Text.Encoding]::ASCII.GetBytes("$cmd`r`n"); $st.Write($b, 0, $b.Length)
     $buf = New-Object byte[] 4096; $txt = ""; $end = (Get-Date).AddMilliseconds($waitMs)
     while ((Get-Date) -lt $end) { try { $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $txt += [Text.Encoding]::ASCII.GetString($buf, 0, $n) } } catch { } }
     $c.Close(); return $txt

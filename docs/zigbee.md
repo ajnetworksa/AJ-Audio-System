@@ -164,6 +164,7 @@ module, and `-flash` only after the owner accepts that risk.
   Zigbee2MQTT: `serial: {port: tcp://192.168.8.156:6638, adapter: ember, baudrate: 115200, rtscts: false}`.
 
 ### Router or coordinator – from the panel / Installer (AJ Panel 0.17.1)
+- **S10A test 2026-12-16:** Z3 router firmware (Sengled G4 build, `z3-router-7.5.2-115200-sw`) runs on the TYZS13: `version` → `stack ver. [7.5.2.0]`.
 - A radio with the **Z3 router firmware** joins any coordinator that has Permit join open (searches every 10 s while not joined)
   and stays on it after power cuts. To move it: remove it in Zigbee2MQTT (sends "leave"), or **Leave network** in the panel
   (Settings → Zigbee radio, installer PIN) / AJ Installer (Rooms → panel → Zigbee radio) / `zigbee_fw.bat -routercmd "network leave"`;
