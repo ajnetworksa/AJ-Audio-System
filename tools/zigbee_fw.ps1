@@ -191,7 +191,7 @@ $ans = Read-Host "Type FLASH to continue"
 if ($ans -ne "FLASH") { Stop-Here "Cancelled - nothing was written." }
 
 Write-Host "  bridge: no flow control while flashing (the bootloader does not use RTS/CTS) ..."
-Cfg "--es zigbee_flow none --ei zigbee_baud 115200"; Start-Sleep 4
+Cfg "--es zigbee_flow none --ei zigbee_baud 115200"; Start-Sleep 8
 $code = Flasher $dir $fw
 Write-Host "  bridge: $newbaud baud, flow $newflow for the new firmware ..."
 Cfg "--es zigbee_flow $newflow --ei zigbee_baud $newbaud"; Start-Sleep 6
