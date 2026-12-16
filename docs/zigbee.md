@@ -153,6 +153,12 @@ module, and `-flash` only after the owner accepts that risk.
 - S10A's address is now **192.168.8.156** (DHCP; was .60).
 - Next: Zigbee2MQTT `ember` needs EmberZNet 7.4.x (EZSP v13) – last line that supports Series 1 – to be built for
   EFR32MG13P732F512GM48 (UART PA0/PA1, RTS PA2, CTS PF4, or software flow). Until then ZHA, or Z2M's deprecated `ezsp`.
+- **EmberZNet 7.5.2 for Z2M `ember`:** the Lidl project (jnilo1/hacking-lidl-silvercrest-gateway, MIT, commit b02ce07) ships a
+  hardware-validated NCP for the Sengled G4 = **EFR32MG13P732F512IM32** (same MG13P732 die, 32-pin package), USART0 **PA0 TX /
+  PA1 RX = TYZS13**, software XON/XOFF flow, 115200: `ncp-uart-hw-7.5.2-115200-sw-sengled-e39-g8c.gbl` (sha256 bf87e093…,
+  LZ4 PROG at 0x0 like the 6.7.8 image our bootloader 1.8 already accepted). Flash from the running 6.7.8:
+  `zigbee_fw.bat -panel 192.168.8.156 -flow none -flash zigbee_firmware\ncp-uart-hw-7.5.2-115200-sw-sengled-e39-g8c.gbl -newflow none`.
+  Risk: 48-pin vs 32-pin build (DC-DC/pin defaults) – if it does not answer, back to 6.7.8 over SWD erase + -fromboot.
 
 ### If the radio is bricked – recovery with the cover open (SWD)
 A "bricked" radio is not broken hardware: the chip is fine, it just runs firmware we cannot talk to over the cable. The
