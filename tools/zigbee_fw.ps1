@@ -18,6 +18,11 @@
 #   zigbee_fw.bat -flash <file.gbl> -fromboot   for a radio that already sits in its bootloader (e.g. after
 #                                         zigbee_swd.bat -erase): checks the bootloader answers, uses the last network
 #                                         backup on this PC, flashes through the bootloader.
+#   zigbee_fw.bat -routercmd "network status"  talks to a radio running the Z3 ROUTER firmware (text command line at
+#                                         115200, no flow control): version | info | network status | network steer |
+#                                         network leave | help. Read only except "network leave"/"network steer".
+#   zigbee_fw.bat -flash <file.gbl> -fromrouter  from the router firmware back to a .gbl: sends "bootloader reboot",
+#                                         then flashes through the bootloader like -fromboot.
 #   -panel <ip>   REQUIRED (no default, so a panel in daily use is never flashed by mistake)
 #   -baud 115200 -flow rtscts|none         how the radio talks NOW (default: Tuya firmware = 115200 + rtscts)
 #   -newbaud / -newflow                    how the NEW firmware talks after -flash/-revert (default: same as now)
@@ -27,7 +32,7 @@
 # Output: tools\zigbee_backup\<ip>_fw_<date>\  (git-ignored; zigbee_network.json holds the network key - keep it private)
 param([string]$panel = "", [string]$flash = "", [string]$revert = "", [switch]$restorenet, [switch]$probe, [switch]$identify,
       [int]$baud = 115200, [ValidateSet("rtscts", "none")][string]$flow = "rtscts",
-      [int]$newbaud = 0, [string]$newflow = "", [switch]$fromboot)
+      [int]$newbaud = 0, [string]$newflow = "", [switch]$fromboot, [string]$routercmd = "", [switch]$fromrouter)
 if (-not $panel) { Write-Host "Say which panel: zigbee_fw.bat -panel 192.168.8.60  (S10A_EN test panel)" -ForegroundColor Red; exit 1 }
 if ($newbaud -le 0) { $newbaud = $baud }
 if (-not $newflow) { $newflow = $flow }
@@ -107,6 +112,35 @@ $dir = Join-Path $root ("$($panel)_fw_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
 New-Item -ItemType Directory -Force $dir | Out-Null
 Write-Host "Panel $panel  AJ Panel $($i.version)  -> $dir"
 Cfg "--ez zigbee_bridge true --es zigbee_allow any --es zigbee_flow $flow --ei zigbee_baud $baud"; Start-Sleep 4
+
+function RouterCmd([string]$cmd, [int]$waitMs = 2500) {
+  # text command to the Z3 router firmware's mini command line, through the panel's bridge
+  try {
+    $c = New-Object System.Net.Sockets.TcpClient($panel, 6638); $st = $c.GetStream(); $st.ReadTimeout = 500
+    $b = [Text.Encoding]::ASCII.GetBytes("`r`n$cmd`r`n"); $st.Write($b, 0, $b.Length)
+    $buf = New-Object byte[] 4096; $txt = ""; $end = (Get-Date).AddMilliseconds($waitMs)
+    while ((Get-Date) -lt $end) { try { $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $txt += [Text.Encoding]::ASCII.GetString($buf, 0, $n) } } catch { } }
+    $c.Close(); return $txt
+  } catch { return "(no connection to $($panel):6638 - $_)" }
+}
+if ($fromrouter) { $fromboot = $true }
+if ($routercmd -or ($fromrouter -and $flash)) {
+  Cfg "--es zigbee_flow none --ei zigbee_baud 115200"; Start-Sleep 8
+}
+if ($routercmd) {
+  $r = RouterCmd $routercmd
+  $r | Out-File (Join-Path $dir "router_cmd.txt") -Encoding utf8
+  Write-Host "`nrouter> $routercmd`n$r"
+  if (-not $r.Trim()) { Write-Host "(no answer - is the router firmware running? try: -routercmd version)" -ForegroundColor Yellow }
+  Cfg "--es zigbee_allow ha"; exit 0
+}
+if ($fromrouter -and $flash) {
+  Write-Host "  asking the router firmware to start its bootloader ..."
+  $r = RouterCmd "bootloader reboot" 3000
+  $r | Out-File (Join-Path $dir "router_bootloader.txt") -Encoding utf8
+  Write-Host "  router said: $($r.Trim())"
+  Start-Sleep 3
+}
 
 if ($identify) {
   $py = Py
@@ -202,6 +236,13 @@ if ($code -ne 0) {
   Write-Host "`nThe flasher reported an error (exit $code) - see $dir\flash_log.txt. Do not unplug the panel; send me the folder." -ForegroundColor Red
   Write-Host "If the radio stays in its bootloader, flashing the same or another .gbl again usually works."
   exit 1
+}
+if ((Split-Path $fw -Leaf) -match "router") {
+  $r = RouterCmd "version"
+  Write-Host "`nRouter firmware flashed. It does not speak EZSP (that is normal); its command line says:`n$r"
+  Write-Host "Next: Zigbee2MQTT -> Permit join; the router joins by itself within ~30 s. Check: zigbee_fw.bat -panel $panel -routercmd `"network status`""
+  Write-Host "Way back: zigbee_fw.bat -panel $panel -flash <ncp .gbl> -fromrouter -newflow none"
+  exit 0
 }
 if ((Get-Content (Join-Path $after "radio_probe.txt") -Raw) -notmatch "EZSP protocol") {
   Write-Host "`nFlashed, but the new firmware does not answer as EZSP at $newbaud/$newflow. Try the other flow/baud:" -ForegroundColor Yellow
