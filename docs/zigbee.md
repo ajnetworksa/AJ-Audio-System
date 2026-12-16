@@ -1,6 +1,6 @@
 # zigbee.md — using the panels' built-in Zigbee radio with Home Assistant (instead of Smart Life)
 
-Status: ZHA test on the X8 through the AJ Panel bridge (D-022). Radio firmware change tried on S10A_EN (D-029): radio silent afterwards – cause found 2026-12-15: module is a TYZS13 (EFR32MG13P) and the image was for MG1B; waits for SWD repair – do not flash other panels.
+Status: ZHA test on the X8 through the AJ Panel bridge (D-022). Radio firmware change tried on S10A_EN (D-029): radio silent afterwards – cause found 2026-12-15: module is a TYZS13 (EFR32MG13P) and the image was for MG1B; repaired over SWD 2026-12-16 (EmberZNet 6.7.8 MG13) – other panels: check the module marking first (TYZS13 = MG13).
 
 ## What we know about our panels
 - **Judian P8** (and likely X8/M20): Tuya Zigbee gateway inside, module on **/dev/ttyS3** (`tuya-kdql3oqd1xupvuxq`), Android 10, no root via adb, SELinux permissive, a root `sshd` on :22 (key-only, key unknown).
@@ -142,6 +142,17 @@ module, and `-flash` only after the owner accepts that risk.
 - MG13 images in `tools\zigbee_firmware\` (zha-ng/EZSP-Firmware, Elelabs-ELU013 = same EFR32MG13P732F512GM48, commit fceff1f):
   `efr32mg13p-v8-6780-sw-115200.gbl` (EmberZNet 6.7.8, EZSP v8, **software flow control**, sha256 afb4b334…) – first choice;
   `efr32mg13p-v8-6910-115200.gbl` (6.9.1, hardware flow; ELU013's RTS/CTS pins may differ from TYZS13's PA2/PF4).
+
+### S10A radio repaired (2026-12-16)
+- `zigbee_swd.bat -erase`: 0x0–0x37000 erased (verified FF), bootloader + tokens kept → Gecko Bootloader **1.8.0** answered at
+  115200 **without** flow control (with RTS/CTS: 0 bytes).
+- `zigbee_fw.bat -panel 192.168.8.156 -flash zigbee_firmware\efr32mg13p-v8-6780-sw-115200.gbl -fromboot -newflow none`:
+  first try stopped at 51 % (XMODEM "3 consecutive failures" – Wi-Fi/bridge hiccup; bootloader stayed active, no restart),
+  second try OK. Now: **EZSP v8, EmberZNet 6.7.8.0 build 373**, same IEEE c4:d8:c8:ff:fe:51:86:2b, bootloader present
+  → future firmware goes over the cable again (no probes). Bridge setting: 115200, flow `none` (software flow control).
+- S10A's address is now **192.168.8.156** (DHCP; was .60).
+- Next: Zigbee2MQTT `ember` needs EmberZNet 7.4.x (EZSP v13) – last line that supports Series 1 – to be built for
+  EFR32MG13P732F512GM48 (UART PA0/PA1, RTS PA2, CTS PF4, or software flow). Until then ZHA, or Z2M's deprecated `ezsp`.
 
 ### If the radio is bricked – recovery with the cover open (SWD)
 A "bricked" radio is not broken hardware: the chip is fine, it just runs firmware we cannot talk to over the cable. The
