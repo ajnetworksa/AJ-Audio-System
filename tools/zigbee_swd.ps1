@@ -40,12 +40,21 @@ Say "== 1. ST-Link on USB ==" "Cyan"
 $st = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match "VID_0483&PID_37(48|4B|52)" }
 if (-not $st) { Say "No ST-Link found on USB. Plug it in (try another USB port / cable) and run again." "Red"; exit 1 }
 $st | ForEach-Object { Say ("  " + $_.FriendlyName + "  status=" + $_.Status + "  " + $_.InstanceId) }
-if ($st | Where-Object { $_.Status -ne "OK" }) { Say "  Driver missing: install ST's 'STSW-LINK009' ST-Link USB driver (st.com), then run again." "Yellow" }
+if (-not ($st | Where-Object { $_.Status -eq "OK" })) {
+    Say "  Driver missing - Windows sees the ST-Link but cannot use it. Install ONE of these, then unplug/replug and run again:" "Yellow"
+    Say "   a) ST's ST-Link USB driver 'STSW-LINK009' (st.com, free; unzip, run dpinst_amd64.exe), or" "Yellow"
+    Say "   b) Zadig (zadig.akeo.ie): Options > List All Devices > 'STM32 STLink' > driver WinUSB > Install Driver." "Yellow"
+    exit 1
+}
 
 function Ocd($cmds, $tag) {
     $a = @("-s", $scripts, "-f", "interface/stlink.cfg", "-c", "transport select hla_swd", "-c", "adapter speed $speed",
            "-f", "target/efm32.cfg", "-c", "init", "-c", "halt") + $cmds + @("-c", "shutdown")
-    $o = & $ocd @a 2>&1 | Out-String
+    # Start-Process keeps OpenOCD's messages (it writes them to stderr) as plain text - PowerShell 5 mangles them otherwise
+    $q = $a | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
+    $e1 = Join-Path $env:TEMP "ocd_out.txt"; $e2 = Join-Path $env:TEMP "ocd_err.txt"
+    Start-Process -FilePath $ocd -ArgumentList $q -NoNewWindow -Wait -RedirectStandardOutput $e1 -RedirectStandardError $e2
+    $o = (Get-Content $e1 -Raw -ErrorAction SilentlyContinue) + (Get-Content $e2 -Raw -ErrorAction SilentlyContinue)
     Add-Content -Path $log -Value "---- $tag ----`n$o"
     return $o
 }
@@ -53,7 +62,7 @@ function Ocd($cmds, $tag) {
 Say "== 2. Connect and identify (read only) ==" "Cyan"
 $o = Ocd @("-c", "flash banks", "-c", "flash probe 0", "-c", "mdw 0x0FE081F0 4", "-c", "mdw 0x0FE04000 1", "-c", "mdw 0x0FE041FC 1") "identify"
 ($o -split "`n") | Where-Object { $_ -match "efm32|EFR32|MG13|flash|0x0fe0|Error|error|target|voltage|Target voltage" } | Select-Object -First 25 | ForEach-Object { Say ("  " + $_.Trim()) }
-if ($o -match "(?i)init mode failed|unable to connect|Error connecting DP|open failed|No device found") {
+if ($o -notmatch "(?i)halted due to|target halted|xPSR") {
     Say "Could not talk to the module. Check: panel powered (pad 30 = 3.3 V), SWCLK on pad 18, SWDIO on pad 19, GND clipped," "Red"
     Say "probes pressed firmly; or try: zigbee_swd.bat -speed 200. If it keeps failing the debug port may be locked - send swd_log.txt." "Red"
     exit 1
