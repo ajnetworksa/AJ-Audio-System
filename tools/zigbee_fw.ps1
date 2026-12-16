@@ -238,7 +238,9 @@ if ($code -ne 0) {
   exit 1
 }
 if ((Split-Path $fw -Leaf) -match "router") {
-  $r = RouterCmd "version"
+  Cfg "--es zigbee_allow any"; Start-Sleep 6    # the bridge was just locked to Home Assistant again
+  $r = RouterCmd "version" 4000
+  Cfg "--es zigbee_allow ha"
   Write-Host "`nRouter firmware flashed. It does not speak EZSP (that is normal); its command line says:`n$r"
   Write-Host "Next: Zigbee2MQTT -> Permit join; the router joins by itself within ~30 s. Check: zigbee_fw.bat -panel $panel -routercmd `"network status`""
   Write-Host "Way back: zigbee_fw.bat -panel $panel -flash <ncp .gbl> -fromrouter -newflow none"
