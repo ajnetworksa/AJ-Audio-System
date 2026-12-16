@@ -159,6 +159,9 @@ module, and `-flash` only after the owner accepts that risk.
   LZ4 PROG at 0x0 like the 6.7.8 image our bootloader 1.8 already accepted). Flash from the running 6.7.8:
   `zigbee_fw.bat -panel 192.168.8.156 -flow none -flash zigbee_firmware\ncp-uart-hw-7.5.2-115200-sw-sengled-e39-g8c.gbl -newflow none`.
   Risk: 48-pin vs 32-pin build (DC-DC/pin defaults) – if it does not answer, back to 6.7.8 over SWD erase + -fromboot.
+- **Result 2026-12-16:** ZHA tested OK on 6.7.8 first (EZSP, `socket://192.168.8.156:6638`, 115200, flow `software`); then
+  7.5.2 flashed in one go (214 kB, 44 s) → **EZSP v13, EmberZNet 7.5.2.0**, IEEE unchanged, bootloader kept. Ready for
+  Zigbee2MQTT: `serial: {port: tcp://192.168.8.156:6638, adapter: ember, baudrate: 115200, rtscts: false}`.
 
 ### If the radio is bricked – recovery with the cover open (SWD)
 A "bricked" radio is not broken hardware: the chip is fine, it just runs firmware we cannot talk to over the cable. The
