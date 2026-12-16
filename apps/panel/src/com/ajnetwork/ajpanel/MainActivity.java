@@ -257,12 +257,15 @@ public class MainActivity extends Activity implements PanelService.Listener {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -2, 1); rp.setMarginStart(dp(52));
         row.addView(r, rp);
 
+        bannerBox = new LinearLayout(this); bannerBox.setOrientation(LinearLayout.VERTICAL);
         npBanner = new LinearLayout(this); npBanner.setOrientation(LinearLayout.VERTICAL);
-        r.addView(npBanner);
+        bannerBox.addView(npBanner);
         npShare = new LinearLayout(this); npShare.setOrientation(LinearLayout.VERTICAL);
-        r.addView(npShare);
+        bannerBox.addView(npShare);
         npUpdate = new LinearLayout(this); npUpdate.setOrientation(LinearLayout.VERTICAL);
-        r.addView(npUpdate);
+        bannerBox.addView(npUpdate);
+        idleBannerSlot = new LinearLayout(this); idleBannerSlot.setOrientation(LinearLayout.VERTICAL);
+        r.addView(idleBannerSlot);
 
         // where this music plays: tap to group
         LinearLayout zone = new LinearLayout(this); zone.setGravity(Gravity.CENTER_VERTICAL);
@@ -342,12 +345,148 @@ public class MainActivity extends Activity implements PanelService.Listener {
         r.addView(ahs, top(-1, -2, 22));
 
         content.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        idleRow = row;
+        buildPlayer();
         elsewhereSig = "";
+    }
+
+    // ---------------------------------------------------------------- simple player (0.17.2, owner's choice 2026-12-16)
+    // Round cover in a soft pill card, song, previous / play / next, progress; bottom row Vol- · Music · Rooms · Vol+.
+    // Group volume, Break and grouping live in the Rooms sheet; the library on the Music page.
+    private View idleRow; private LinearLayout player, playerBannerSlot, idleBannerSlot, bannerBox;
+    private RoundArt plArt; private TextView plTitle, plZone, plVol, plElapsed, plDuration; private Slider plProgress; private FrameLayout plPlay;
+
+    private void buildPlayer() {
+        boolean small = hDp < 520;
+        player = new LinearLayout(this); player.setOrientation(LinearLayout.VERTICAL);
+        player.setPaddingRelative(dp(small ? 20 : 36), dp(small ? 12 : 22), dp(small ? 20 : 36), dp(small ? 10 : 18));
+
+        // top: where it plays (tap = Rooms) and this room's volume
+        LinearLayout topBar = new LinearLayout(this); topBar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout zone = new LinearLayout(this); zone.setGravity(Gravity.CENTER_VERTICAL);
+        zone.setPaddingRelative(dp(14), 0, dp(10), 0);
+        clickable(zone, box(this, OVER, 20), 20);
+        zone.addView(new Icon(this, SPEAKER, TEXT), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        plZone = Theme.text(this, "", 15, TEXT, MEDIUM); plZone.setPaddingRelative(dp(8), 0, dp(4), 0);
+        zone.addView(plZone);
+        zone.addView(new Icon(this, CHEVRON, SUB), new LinearLayout.LayoutParams(dp(16), dp(16)));
+        zone.setOnClickListener(v -> openGroupSheet());
+        topBar.addView(zone, new LinearLayout.LayoutParams(-2, dp(40)));
+        topBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        plVol = Theme.text(this, "", 15, SUB, MEDIUM);
+        topBar.addView(plVol);
+        player.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
+        playerBannerSlot = new LinearLayout(this); playerBannerSlot.setOrientation(LinearLayout.VERTICAL);
+        player.addView(playerBannerSlot, top(-1, -2, 8));
+
+        // the pill card
+        FrameLayout mid = new FrameLayout(this);
+        float cardH = Math.min(hDp * (small ? 0.48f : 0.5f), 300);
+        float artD = cardH * 1.06f;
+        LinearLayout card = new LinearLayout(this); card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(box(this, Theme.dark ? 0x1FFFFFFF : 0x66FFFFFF, cardH / 2));
+        FrameLayout artHolder = new FrameLayout(this);
+        plArt = new RoundArt(this);
+        artHolder.addView(plArt, new FrameLayout.LayoutParams(dp(artD), dp(artD), Gravity.CENTER));
+        card.addView(artHolder, new LinearLayout.LayoutParams(dp(artD), dp(cardH)));
+        LinearLayout info = new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setPaddingRelative(dp(small ? 14 : 28), 0, dp(cardH * 0.32f), 0);
+        plTitle = Theme.text(this, "", small ? 18 : 22, TEXT, MEDIUM); plTitle.setSingleLine(true); plTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(plTitle, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout tr = new LinearLayout(this); tr.setGravity(Gravity.CENTER);
+        int big = small ? 56 : 68, sm = small ? 48 : 56;
+        FrameLayout prev = iconButton(this, PREV, sm, small ? 24 : 28, 0, Lang.tr("Previous")); prev.setOnClickListener(v -> act(s -> s.groupCmd("previous")));
+        plPlay = iconButton(this, PAUSE, big, small ? 24 : 28, 0, Lang.tr("Play or pause")); plPlay.setOnClickListener(v -> act(PanelService::playPause));
+        plPlay.setBackground(outline(this, 0x00000000, TEXT, big)); plPlay.setClickable(true);
+        FrameLayout next = iconButton(this, NEXT, sm, small ? 24 : 28, 0, Lang.tr("Next")); next.setOnClickListener(v -> act(s -> s.groupCmd("next")));
+        tr.addView(prev); tr.addView(plPlay, side(big, big, small ? 22 : 40)); tr.addView(next, side(sm, sm, small ? 22 : 40));
+        info.addView(tr, top(-1, -2, small ? 8 : 14));
+        plProgress = new Slider(this).thumb(false);
+        info.addView(plProgress, top(-1, dp(12), small ? 8 : 14));
+        LinearLayout times = new LinearLayout(this);
+        plElapsed = Theme.text(this, "", 13, SUB, REGULAR); plDuration = Theme.text(this, "", 13, SUB, REGULAR);
+        times.addView(plElapsed, new LinearLayout.LayoutParams(0, -2, 1)); times.addView(plDuration);
+        info.addView(times, top(-1, -2, 4));
+        card.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        mid.addView(card, new FrameLayout.LayoutParams(-1, dp(cardH), Gravity.CENTER_VERTICAL));
+        player.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // bottom row
+        LinearLayout bottom = new LinearLayout(this); bottom.setGravity(Gravity.CENTER_VERTICAL);
+        int bs = small ? 52 : 60;
+        FrameLayout vd = iconButton(this, VOL_DOWN, bs, small ? 26 : 30, 0, Lang.tr("Volume down"));
+        vd.setOnClickListener(v -> stepVolume(-5));
+        FrameLayout mu = iconButton(this, NOTE, bs, small ? 26 : 30, 0, Lang.tr("Music"));
+        mu.setOnClickListener(v -> show(MUSIC));
+        FrameLayout ro = iconButton(this, GROUP, bs, small ? 26 : 30, 0, Lang.tr("Rooms"));
+        ro.setOnClickListener(v -> openGroupSheet());
+        FrameLayout vu = iconButton(this, VOL_UP, bs, small ? 26 : 30, 0, Lang.tr("Volume up"));
+        vu.setOnClickListener(v -> stepVolume(5));
+        FrameLayout[] bb = {vd, mu, ro, vu};
+        for (FrameLayout b : bb) {
+            FrameLayout cell = new FrameLayout(this);
+            cell.addView(b, new FrameLayout.LayoutParams(dp(bs), dp(bs), Gravity.CENTER));
+            bottom.addView(cell, new LinearLayout.LayoutParams(0, dp(bs), 1));
+        }
+        player.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(player, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void stepVolume(int d) {
+        int v = Math.max(0, Math.min(100, (n.volume < 0 ? 30 : n.volume) + d));
+        n.volume = v;
+        plVol.setText(Lang.tr("Volume ") + v);
+        act(s -> s.setVolume(v));
+    }
+
+    private void moveBanners(LinearLayout to) {
+        if (bannerBox.getParent() == to) return;
+        if (bannerBox.getParent() != null) ((android.view.ViewGroup) bannerBox.getParent()).removeView(bannerBox);
+        to.addView(bannerBox, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** round cover with a soft ring, like the Judian player */
+    static final class RoundArt extends View {
+        private Bitmap b; private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Paint ring = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); private final Icon note;
+        RoundArt(android.content.Context c) { super(c); note = new Icon(c, NOTE, MUTED); }
+        void set(Bitmap bm) { if (bm != b) { b = bm; invalidate(); } }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight(), r = Math.min(w, h) / 2f, cx = w / 2f, cy = h / 2f, inner = r * 0.86f;
+            ring.setColor(Theme.dark ? 0x33FFFFFF : 0x88FFFFFF); cv.drawCircle(cx, cy, r, ring);
+            if (b == null) {
+                ring.setColor(Theme.SURFACE); cv.drawCircle(cx, cy, inner, ring);
+                note.layout(0, 0, (int) (inner * 0.8f), (int) (inner * 0.8f));
+                cv.save(); cv.translate(cx - inner * 0.4f, cy - inner * 0.4f); note.draw(cv); cv.restore();
+                return;
+            }
+            android.graphics.BitmapShader sh = new android.graphics.BitmapShader(b, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+            float scale = 2 * inner / Math.min(b.getWidth(), b.getHeight());
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setScale(scale, scale);
+            m.postTranslate(cx - b.getWidth() * scale / 2f, cy - b.getHeight() * scale / 2f);
+            sh.setLocalMatrix(m); p.setShader(sh);
+            cv.drawCircle(cx, cy, inner, p);
+        }
     }
 
     private void renderNow() {
         boolean act = n.active();
         backdrop.set(act ? art : null);
+        idleRow.setVisibility(act ? View.GONE : View.VISIBLE);
+        player.setVisibility(act ? View.VISIBLE : View.GONE);
+        moveBanners(act ? playerBannerSlot : idleBannerSlot);
+        if (act) {
+            plArt.set(art);
+            String who = n.artist.isEmpty() ? "" : "   " + n.artist;
+            plTitle.setText(n.title + who);
+            plZone.setText(grouped() ? zoneLabel() : myName());
+            if (n.volume >= 0) plVol.setText((n.muted ? Lang.tr("Muted") : Lang.tr("Volume ") + n.volume));
+            plProgress.setValue(n.duration > 0 ? (int) (100 * Math.min(1, n.elapsed / n.duration)) : 0);
+            plElapsed.setText(n.duration > 0 ? Ui.fmt(n.elapsed) : "");
+            plDuration.setText(n.duration > 0 ? Ui.fmt(n.duration) : Lang.tr("Live"));
+            iconOf(plPlay).set("playing".equals(n.state) ? PAUSE : PLAY);
+        }
         npCover.setVisibility(act ? View.VISIBLE : View.GONE);
         npIdleLeft.setVisibility(act ? View.GONE : View.VISIBLE);
         npCover.set(act ? art : null);

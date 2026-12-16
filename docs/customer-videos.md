@@ -31,9 +31,9 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 
 | # | Video | Show, step by step | Since | Status |
 |---|---|---|---|---|
-| B1 | **Play music from the panel** | Music page: Songs, search, Play on (this room / group) · Now playing: volume, next, pause | 0.12 | TODO |
+| B1 | **Play music from the panel** | Music page: Songs, search, Play on (this room / group) · Now playing (0.17.2 simple player): ⏮ ⏯ ⏭, bottom row Vol− · ♫ Music · Rooms · Vol+, tap the room name to group | 0.12, 0.17.2 | RE-RECORD |
 | B2 | **My playlists** | + on a song → new playlist (mine / shared) · My playlists tab · Play all | 0.12 | TODO |
-| B3 | **Group rooms / play everywhere** | Group sheet: tick rooms, saved groups (Whole House) · take a break from the group · leave group | 0.5 | TODO |
+| B3 | **Group rooms / play everywhere** | Rooms button (or the room name) → Group sheet: tick rooms, saved groups (Whole House), per-room volume · take a break from the group · leave group | 0.5, 0.17.2 | TODO |
 | B4 | **YouTube in the rooms** | panel: YouTube app → Share → "Play in my rooms" · paste a link in Music search · phone: Share → AJ Audio Client | 0.13 | TODO |
 | B5 | **Android phone: install AJ Audio Client and sign in** | install the APK (allow unknown apps), server address, user/password, My room | client 0.8 | TODO |
 | B6 | **Android phone: play from any app ("Play my phone")** | Play my phone card · Android's "Start recording?" question (Start) · Quick Settings tile · the "Play in my room?" notification (allow notification access once) · Stop | client 0.8 | TODO |

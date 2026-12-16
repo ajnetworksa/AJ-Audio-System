@@ -142,6 +142,16 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## S. Simple music player (AJ Panel 0.17.2, owner's choice 2026-12-16)
+- While music plays, the Music screen's "Playing" page is the simple player the owner liked on the Judian panels: blurred cover
+  as background, a soft **pill card** with the **round cover** (ring) on the left, "Song   Artist" on one line, **⏮ ⏯ ⏭** (play/pause
+  as an outlined circle), progress bar with elapsed / total time.
+- Top: the room chip (tap = Group sheet) and "Volume NN" (or Muted). Banners (update, sharing, server problems) under it.
+- **Bottom row: Vol− · ♫ Music · Rooms · Vol+** (steps of 5 for this room). Music = library page; Rooms = Group sheet with per-room
+  volumes, saved groups and Take a break. The whole-group slider and the Break pill are no longer on the main screen.
+- Nothing playing: the previous idle screen stays (big clock, "Playing in other rooms" with Join, Browse/Group).
+- 4" panels (height < 520 dp): smaller card, buttons and text.
+
 ## R. Zigbee radio – installer only (AJ Panel 0.17.1, Installer 0.7.0)
 - **Panel:** Settings → **Zigbee radio** – the row exists only for 15 min after the **installer PIN** was typed (≡ or the gear);
   the owner PIN never shows it. Shows **Radio**: Router / Coordinator – used by <HA address> / Coordinator firmware (nothing

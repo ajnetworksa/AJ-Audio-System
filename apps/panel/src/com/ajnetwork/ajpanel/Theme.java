@@ -142,7 +142,8 @@ public final class Theme {
 
     // =========================================================== icons
     public static final int PLAY = 1, PAUSE = 2, NEXT = 3, PREV = 4, VOLUME = 5, VOLUME_OFF = 6, ROOMS = 7, NOTE = 8,
-            GEAR = 9, CHECK = 10, CLOSE = 11, PLUS = 12, GROUP = 13, MOON = 14, CHEVRON = 15, SPEAKER = 16, LIBRARY = 17;
+            GEAR = 9, CHECK = 10, CLOSE = 11, PLUS = 12, GROUP = 13, MOON = 14, CHEVRON = 15, SPEAKER = 16, LIBRARY = 17,
+            VOL_DOWN = 18, VOL_UP = 19;
 
     /** small vector icons drawn on a 24×24 grid */
     public static class Icon extends View {
@@ -176,6 +177,12 @@ public final class Theme {
                         cv.drawArc(new RectF(10.5f, 8.5f, 17.5f, 15.5f), -50, 100, false, s);
                         cv.drawArc(new RectF(10, 5, 21, 19), -50, 100, false, s);
                     } else { cv.drawLine(15, 9.5f, 20, 14.5f, s); cv.drawLine(20, 9.5f, 15, 14.5f, s); }
+                    break;
+                case VOL_DOWN: case VOL_UP:
+                    p.moveTo(2.5f, 9.5f); p.lineTo(6, 9.5f); p.lineTo(10.5f, 5.5f); p.lineTo(10.5f, 18.5f); p.lineTo(6, 14.5f); p.lineTo(2.5f, 14.5f); p.close();
+                    s.setStyle(Paint.Style.FILL_AND_STROKE); s.setStrokeWidth(1.2f); cv.drawPath(p, s); s.setStyle(Paint.Style.STROKE); s.setStrokeWidth(2.2f);
+                    cv.drawLine(14, 12, 21, 12, s);
+                    if (type == VOL_UP) cv.drawLine(17.5f, 8.5f, 17.5f, 15.5f, s);
                     break;
                 case ROOMS:
                     s.setStrokeWidth(1.8f);
