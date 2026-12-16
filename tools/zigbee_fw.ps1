@@ -141,11 +141,16 @@ else { Write-Host "  no Tuya radio-firmware file on the panel (the gateway downl
 
 if ($fromboot -and $flash) {
   # radio has no application: only the Gecko bootloader answers (115200, no flow control)
-  Cfg "--es zigbee_flow none --ei zigbee_baud 115200"; Start-Sleep 4
+  Cfg "--es zigbee_flow none --ei zigbee_baud 115200"
   $exe = Join-Path $venv "Scripts\universal-silabs-flasher.exe"; $null = Py
-  $pb = Join-Path $dir "bootloader_probe.txt"
-  & $exe --device $sock --probe-methods "bootloader:115200" probe 2>&1 | Tee-Object $pb | Out-Host
-  $bl = if ((Get-Content $pb -Raw -ErrorAction SilentlyContinue) -match "(?i)Detected.*bootloader") { "yes" } else { "unknown" }
+  $bl = "unknown"
+  foreach ($try in 1..3) {
+    Start-Sleep 8   # the bridge needs a few seconds after switching flow control
+    $pb = Join-Path $dir "bootloader_probe_$try.txt"
+    & $exe --device $sock --probe-methods "bootloader:115200" probe 2>&1 | Out-File $pb -Encoding utf8
+    if ((Get-Content $pb -Raw -ErrorAction SilentlyContinue) -match "(?i)Detected.*bootloader") { $bl = "yes"; Write-Host "  bootloader answered (try $try)" -ForegroundColor Green; break }
+    Write-Host "  bootloader did not answer yet (try $try of 3)" -ForegroundColor Yellow
+  }
   $prev = Get-ChildItem $root -Recurse -Filter zigbee_network.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
   $net = [bool]$prev
   if ($net) { Copy-Item $prev.FullName (Join-Path $dir "zigbee_network_used.json"); Write-Host "  using the last network backup: $($prev.FullName)" }
