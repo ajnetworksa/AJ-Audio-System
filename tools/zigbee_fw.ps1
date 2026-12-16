@@ -81,7 +81,7 @@ function Flasher([string]$dir, [string]$fw) {
   $help = (& $exe --help 2>&1 | Out-String)
   $log = Join-Path $dir "flash_log.txt"
   if ($fromboot) {
-    & $exe --device $sock --probe-methods "bootloader:115200" flash --firmware $fw --allow-cross-flashing 2>&1 | Tee-Object $log | Out-Host
+    & $exe --device $sock --probe-methods "bootloader:115200" flash --firmware $fw 2>&1 | Tee-Object $log | Out-Host
   } elseif ($help -match "--probe-methods") {
     & $exe --device $sock --probe-methods "ezsp:$baud" flash --firmware $fw 2>&1 | Tee-Object $log | Out-Host
   } else {
