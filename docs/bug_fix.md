@@ -290,3 +290,16 @@ Each section's id matches the bug in `bug.md` (FIX-001 ↔ BUG-001). Include: wh
 - In a room / on Scenes: ☆ Add to Home / ★ Remove from Home and **Hide everywhere on this panel** (renamed from "Hide on this
   panel" so it says what it does). Removing the last Home tile keeps Home empty (`favs: ["-"]`) instead of going back to Automatic.
 - Something already hidden: ≡ → owner PIN → Hidden on this panel → Show.
+
+## FIX-048
+**BUG-050 – Chrome missing on the Apps page:** only a fixed list of Android's own tools is skipped (Settings, Contacts, Dialer,
+Files, Calculator, Clock, Launcher …); every other app with a launcher icon shows, incl. `com.android.chrome`.
+
+## FIX-049
+**BUG-051 – "Login attempt failed" on the panels**
+- Bell: HA notifications meant for the administrator are not shown on panels – ids `http-login*`, `ip-ban*`,
+  `config_entry_discovery*`, `config_entry_reconfigure*`, `repairs*`, `homeassistant.*`. Other notifications (add-ons' `ajnetweb_*`, own ones) stay (C14).
+- Token rejected (`auth_invalid`): the panel stops trying with that token – no more WebSocket retries, camera or door-station
+  calls (each was a failed login for HA, and with HA's ip_ban it can get the panel's address banned). Header chip "Home Assistant
+  token rejected"; signing in again (Settings → Sign in / Installer) starts a fresh connection.
+- Which device causes the failed logins: the HA notification text names the IP address and the browser/app.

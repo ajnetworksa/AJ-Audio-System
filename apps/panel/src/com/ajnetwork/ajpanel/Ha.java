@@ -40,6 +40,13 @@ public class Ha {
     private volatile boolean run;
     private Thread thread;
     private volatile int stateSub = -1, noteSub = -1;
+    /** true once HA said auth_invalid for this panel's token: no more calls with it (also used by DoorApi) */
+    public static volatile boolean tokenRejected;
+    /** HA notifications for the administrator, not for the household – never in the panel's bell (0.17.5) */
+    static boolean adminOnly(String id) {
+        return id.startsWith("http-login") || id.startsWith("ip-ban") || id.startsWith("config_entry_discovery")
+                || id.startsWith("config_entry_reconfigure") || id.startsWith("repairs") || id.startsWith("homeassistant.");
+    }
     /** HA persistent notifications (WS persistent_notification/subscribe): notification_id → {title, message, created_at} */
     public final ConcurrentHashMap<String, JSONObject> notes = new ConcurrentHashMap<>();
     private final java.util.Set<Integer> regSubs = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -67,6 +74,7 @@ public class Ha {
 
     public Ha(String url, String token, String panelKey, Executor ui) {
         this.url = wsUrl(url); this.token = token; this.ui = ui; this.panelKey = panelKey;
+        if (token != null && !token.isEmpty()) tokenRejected = false;   // a new token gets its chance
     }
 
     /** http://host:8123 → ws://host:8123/api/websocket; a plain-http address without a port gets the detected port */
@@ -165,6 +173,9 @@ public class Ha {
     }
     /** an open GET (caller reads + disconnects), e.g. the MJPEG stream /api/camera_proxy_stream/camera.x */
     public java.net.HttpURLConnection open(String path, int timeoutMs) throws java.io.IOException {
+        // a rejected token must not be sent again: every try is a "Login attempt failed" for the HA admin (and can get
+        // this panel's address banned when HA's ip_ban is on) – 0.17.5
+        if (tokenRejected) throw new java.io.IOException("token rejected");
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(httpBase() + path).openConnection();
         c.setConnectTimeout(timeoutMs); c.setReadTimeout(timeoutMs);
         c.setRequestProperty("Authorization", "Bearer " + token);
@@ -213,10 +224,13 @@ public class Ha {
                 w.sendText(new JSONObject().put("type", "auth").put("access_token", token).toString());
                 m = new JSONObject(w.read());
                 if ("auth_invalid".equals(m.optString("type"))) {
-                    status = "token rejected"; connected = false; notify(STATUS, null);
-                    Log.i("ha: token rejected by Home Assistant – set a new token");
-                    sleep(300_000); continue;
+                    tokenRejected = true;
+                    status = "token rejected – sign the panel in again"; connected = false; notify(STATUS, null);
+                    Log.i("ha: token rejected by Home Assistant – not trying again with this token (sign in again)");
+                    // no retry loop with a dead token (each try = a failed login in HA); a new sign-in makes a new Ha
+                    run = false; return;
                 }
+                tokenRejected = false;
                 if (!"auth_ok".equals(m.optString("type"))) throw new Exception("auth: " + m.optString("type"));
                 w.timeout(90_000);
                 lastRx = System.currentTimeMillis();
@@ -308,7 +322,8 @@ public class Ha {
             if ("current".equals(kind)) notes.clear();
             if (n != null) for (java.util.Iterator<String> it = n.keys(); it.hasNext(); ) {
                 String k = it.next();
-                if ("removed".equals(kind)) notes.remove(k); else { JSONObject v = n.optJSONObject(k); if (v != null) notes.put(k, v); }
+                if ("removed".equals(kind)) notes.remove(k);
+                else if (!adminOnly(k)) { JSONObject v = n.optJSONObject(k); if (v != null) notes.put(k, v); }
             }
             notify(NOTES, null);
         } else if (regSubs.contains(id)) {

@@ -152,6 +152,7 @@ public class DoorApi {
 
     // ------------------------------------------------------------------ HTTP
     private HttpURLConnection conn(String path, String method) throws java.io.IOException {
+        if (Ha.tokenRejected) throw new java.io.IOException("token rejected");   // the add-on checks it with HA = failed login
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(6000); c.setReadTimeout(15_000);

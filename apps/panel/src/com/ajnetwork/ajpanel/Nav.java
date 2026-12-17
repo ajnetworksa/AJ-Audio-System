@@ -160,6 +160,13 @@ public final class Nav {
     }
 
     /** apps for the Apps page: everything with a launcher icon except Android's own tools (YouTube first) */
+    private static final java.util.Set<String> ANDROID_TOOLS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.settings", "com.android.documentsui", "com.android.packageinstaller", "com.android.contacts",
+            "com.android.dialer", "com.android.mms", "com.android.messaging", "com.android.calendar", "com.android.deskclock",
+            "com.android.calculator2", "com.android.email", "com.android.quicksearchbox", "com.android.stk",
+            "com.android.providers.downloads.ui", "com.android.launcher3", "com.android.camera2", "com.android.soundrecorder",
+            "com.android.music", "com.android.fmradio", "com.android.inputmethod.latin", "com.android.traceur",
+            "com.android.development", "com.android.devicediagnostics"));
     public static List<ResolveInfo> launchable(Context c) {
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> l = new ArrayList<>();
@@ -167,7 +174,8 @@ public final class Nav {
             for (ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0)) {
                 String p = r.activityInfo.packageName;
                 if (p.equals(c.getPackageName())) continue;
-                if (p.equals("com.android.settings") || p.startsWith("com.android.") && !p.contains("browser") && !p.contains("gallery")) continue;
+                // Android's own tools only – not every "com.android." app (Chrome is com.android.chrome, 0.17.5)
+                if (ANDROID_TOOLS.contains(p)) continue;
                 l.add(r);
             }
         } catch (Exception ignored) { }
