@@ -41,6 +41,24 @@ Recommendation: **official MA + our add-ons, not a full fork.**
 - Full fork = we merge MA's ~weekly releases ourselves forever → high effort, risk of falling behind on security and provider fixes.
 - Switch sites to the AJ build only once it gives real value (AriaCast keep-alive + jitter buffer, "who plays" per panel, central-portal hooks).
 
+## 3b. Move AJ Music Assistant to Music Assistant 2.11 (to do when there is time – owner 2026-12-17)
+Why it is work: 2.11 splits a **player** (one per device, id minted by MA like `pl3f9a…`, stored, stable) from its
+**protocols** (AirPlay, Snapcast, DLNA … attached to it). Old ids keep working as "legacy ids"; new devices get `pl…` ids.
+Now on 2.10.16-aj1 (latest 2.10).
+- [ ] Read the 2.11 release notes + `controllers/players/README.md` (startup migration, legacy ids, session-only protocols).
+- [ ] Rebuild AJ Snap on the 2.11 Snapcast provider (now `PlayerProtocol`, `discover_players`, `protocol_id`) and re-apply our
+      changes: ajsnap names/paths, buffer 600 ms + chunk 20 ms defaults, 20 s reconnect grace (`_is_alive` / group members),
+      `register_aj_api` hook, socket path `ma-ajsnap-*`.
+- [ ] AJ API (`ajsnap/now_playing`, `ajsnap/panels`): find the panels through their protocols, return the **player id** (not the
+      protocol id) + keep the old fields.
+- [ ] AJ Panel: stop computing its own player id (`ma_ajpanel_<mac>`) – look it up (protocol id → player id) and keep working
+      with legacy ids; same in the client app (`ma.dart`), Installer (Rooms) and the AJ Netweb agent (`ma_ajpanel_*` filter, C1/C7).
+- [ ] AJ Cast: check against the 2.11 plugin/source API (models 1.1.264).
+- [ ] Groups: saved groups / "Everywhere" still work after the migration; HA `media_player` entities keep their names.
+- [ ] Test on the lab first: backup MA (`/data`), install 2.11-aj1 next to nothing else, 2 panels + 1 phone; way back =
+      restore the backup + 2.10.16-aj1 (MA keeps a copy of the old settings for going back).
+- [ ] INTEGRATION.md: registry row "MA player ids" + C10 updated in the same commit.
+
 ## 4. Smaller to-dos
 - Web version of the Installer's read-only parts for PC troubleshooting (status, logs, locate) — today: `tools\aj_tools.bat` menu.
 - DSPPA: cable or better Wi-Fi if sync drops continue after Panel 0.8.4's lighter resampling.
