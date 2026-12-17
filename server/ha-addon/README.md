@@ -1,6 +1,6 @@
 # AJ Music Assistant – Home Assistant add-on
 
-Music Assistant **2.10.9** (official image) + our **AJ Snap** provider for the wall panels.
+Music Assistant **2.10.16** (official image) + our **AJ Snap** provider for the wall panels.
 Same features as the official add-on: sign in with Home Assistant, sidebar panel, auto-discovery.
 
 ## 1. Add our repository (once)

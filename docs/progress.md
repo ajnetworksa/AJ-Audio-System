@@ -58,6 +58,14 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-17
+- **AJ Music Assistant 2.10.16-aj1:** rebased on Music Assistant 2.10.16 (last 2.10 patch release; upstream Snapcast changed
+  only player.py – announcements restore the group's stream). Our AJ Snap changes merged, AJ Cast imports checked. To install:
+  HA → Add-ons → AJ Music Assistant → rebuild/update.
+- **MA 2.11.0 not yet:** 2.11 splits players and protocols (new random player ids for new players, the Snapcast provider
+  rewritten around `PlayerProtocol`). Needs its own test (panel player ids, groups, `ajsnap/*` API, client app) before we move.
+- Panel 0.17.5: Chrome on the Apps page (BUG-050); no HA admin notifications in the bell, rejected token not retried (BUG-051).
+
 ### 2026-12-12
 - **Security review** (aj-audio): AJ Panel 0.16.2 + Installer 0.6.0 – LAN API closed to web pages, `/api/settings` values in a
   JSON body, 429 after 10 wrong admin tokens (BUG-048, C1); CI read-only tokens + pinned actions + pinned Flutter; one copy of

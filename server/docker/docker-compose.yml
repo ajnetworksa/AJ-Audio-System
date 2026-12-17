@@ -6,8 +6,8 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
       args:
-        MA_VERSION: "2.10.9"
-    image: aj-music-assistant:2.10.9
+        MA_VERSION: "2.10.16"
+    image: aj-music-assistant:2.10.16
     container_name: aj-music-assistant
     restart: unless-stopped
     network_mode: host        # needed for mDNS discovery, AirPlay, snapserver 1704/1705

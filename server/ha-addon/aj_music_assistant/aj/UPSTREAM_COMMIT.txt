@@ -1,1 +1,1 @@
-2.10.9 (tag 2.10.9 of music-assistant/server) - rebased 2026-11-15; dev commit efe04964 was used before
+2.10.16 (tag 2.10.16 of music-assistant/server) - rebased 2026-12-17 (only snapcast/player.py changed upstream since 2.10.9: announcement stream restore); 2.10.9 before
