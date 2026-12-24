@@ -99,10 +99,19 @@ foreach ($ip in $panels.Split(",")) {
 
   if ($stage -ge 2) {
     # AJ Panel must be the home screen BEFORE the vendor launcher goes, or the panel has no home screen
-    Sh $dev "pm enable $PKG/.HomeAlias" | Out-Null
+    $en = Sh $dev "pm enable $PKG/.HomeAlias"
+    Write-Host "  home alias: $($en.Trim())"
+    $isHome = { ((Sh $dev "cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN") -split "`n")[-1] -match [regex]::Escape($PKG) }
+    # Android 10 keeps the home screen as a "role": three ways, from quiet to asking on the panel
     $r = Sh $dev "cmd package set-home-activity $PKG/.HomeAlias"
-    $now = ((Sh $dev "cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN") -split "`n")[-1]
-    if ($now -notmatch [regex]::Escape($PKG)) { Write-Host "  AJ Panel could not become the home screen ($r) - stage 2 stopped, nothing removed" -ForegroundColor Red; continue }
+    if (-not (& $isHome)) { $r2 = Sh $dev "cmd role add-role-holder android.app.role.HOME $PKG 0"; if ($r2) { $r = "$r / role: $r2" } ; Start-Sleep 2 }
+    if (-not (& $isHome)) {
+      Write-Host "  The panel did not accept AJ Panel as home screen by command ($($r.Trim()))." -ForegroundColor Yellow
+      Write-Host "  ON THE PANEL now: a 'Select a home app' list opens - tap AJ Panel, then 'Always' (waits 60 s) ..." -ForegroundColor Yellow
+      Sh $dev "am start -a android.intent.action.MAIN -c android.intent.category.HOME -f 0x10000000" | Out-Null
+      foreach ($i in 1..30) { Start-Sleep 2; if (& $isHome) { break } }
+    }
+    if (-not (& $isHome)) { Write-Host "  AJ Panel is still not the home screen - stage 2 stopped, nothing removed. Panel: Settings > Apps > Default apps > Home app > AJ Panel, then run again." -ForegroundColor Red; continue }
     Write-Host "  AJ Panel is the home screen"
   }
   $before = FreeMB $dev
