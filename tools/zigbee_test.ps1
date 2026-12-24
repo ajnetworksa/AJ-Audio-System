@@ -155,7 +155,9 @@ $dir = Backup
 
 if (-not $on) { Write-Host "`nBackup done - nothing was changed on the panel. Next: zigbee_test.bat -on"; exit 0 }
 
-if ($v -notmatch "versionName=0\.(7\.[1-9]|[89]\.)|versionName=[1-9]\.") { Write-Host "AJ Panel 0.7.1 or newer is needed (update the panel first)." -ForegroundColor Red; exit 1 }
+# compare as numbers (0.17.4 is newer than 0.7.1 - the old text pattern did not know two-digit versions)
+$vn = if ($v -match "versionName=(\d+)\.(\d+)\.?(\d*)") { [int]$Matches[1] * 1000000 + [int]$Matches[2] * 1000 + [int]("0" + $Matches[3]) } else { 0 }
+if ($vn -lt 7001) { Write-Host "AJ Panel 0.7.1 or newer is needed (update the panel first)." -ForegroundColor Red; exit 1 }
 $pre = Info
 if ($pre -and "$($pre.zigbee_bridge)" -like "connected to*") {
   Write-Host "`nThis panel's radio is already in use by Home Assistant ($($pre.zigbee_bridge)) - nothing to do." -ForegroundColor Yellow
