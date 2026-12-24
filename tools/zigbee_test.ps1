@@ -96,7 +96,9 @@ function Backup {
 function NetBackup([string]$dir) {
   $z = Zigpy; if (-not $z) { return }
   Write-Host "  reading the radio (zigpy info) ..."
-  & $z radio --baudrate 115200 ezsp $sock info 2>&1 | Tee-Object (Join-Path $dir "radio_info.txt")
+  # the network key stays in the (git-ignored) file only - never on screen, where it ends up in photos and chats
+  & $z radio --baudrate 115200 ezsp $sock info 2>&1 | Tee-Object (Join-Path $dir "radio_info.txt") |
+    ForEach-Object { if ("$_" -match "^\s*(Network key|TC link key|Key)\s*:") { ("$_" -replace ":\s.*$", ":  (hidden - see radio_info.txt)") } else { $_ } }
   Write-Host "  backing up the radio's Zigbee network (PAN, channel, keys) ..."
   $nb = Join-Path $dir "zigbee_network.json"
   & $z radio --baudrate 115200 ezsp $sock backup $nb 2>&1 | Tee-Object (Join-Path $dir "radio_backup_log.txt") | Out-Null
