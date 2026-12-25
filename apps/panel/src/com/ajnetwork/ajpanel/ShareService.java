@@ -233,7 +233,8 @@ public class ShareService extends Service {
         // this room leads, the picked rooms follow – all in sync
         List<String> rooms = new ArrayList<>(Arrays.asList(prefs(this).getString("rooms", "").split(",")));
         rooms.remove(me); rooms.remove("");
-        if (rooms.isEmpty()) throw new IllegalStateException("Pick at least one other room");
+        boolean paired = cfg.paired();   // the panel's sound goes to its own IP speaker – no other room needed
+        if (rooms.isEmpty() && !paired) throw new IllegalStateException("Pick at least one other room");
         // this panel must lead: if it is a member of another room's group or a saved group, MA would add the rooms
         // THERE instead (set_members is redirected to the active group) – take it out first
         Site.Room mine = Site.fetch(ma).room(me);
@@ -242,7 +243,7 @@ public class ShareService extends Service {
         }
         JSONArray add = new JSONArray();
         for (String r : rooms) add.put(r);
-        ma.setMembers(me, add, null);
+        if (add.length() > 0) ma.setMembers(me, add, null);
         addedRooms = rooms;
         if (ps != null) ps.shareMode(true);
         here = true;

@@ -261,7 +261,7 @@ public class HaTest {
         Ha bad = new Ha("127.0.0.1:" + mock.port(), "wrong", "p", Runnable::run);
         bad.start();
         waitFor(() -> bad.status.startsWith("token"), 4000);
-        check(bad.status.equals("token rejected") && !bad.connected, "bad token -> 'token rejected'");
+        check(bad.status.startsWith("token rejected") && !bad.connected && Ha.tokenRejected, "bad token -> 'token rejected', not tried again (BUG-051)");
         bad.stop();
 
         // BUG-036: listeners run on Android's main thread; anything they send (save settings, tile taps, weather)
@@ -384,6 +384,25 @@ public class HaTest {
         check(Dash.DOWN.equals(Dash.coverStyle(Dash.COVER, "blind", "Office Blind")), "blind → up/down");
         check(Dash.DOWN.equals(Dash.coverStyle(Dash.COVER, "", "Kitchen Roller")), "roller in the name → up/down");
         check(Dash.SIDE.equals(Dash.coverStyle(Dash.COVER, "", "Majlis")), "unknown cover → curtain");
+
+        // 0.18: IP speakers (C18) – who can play in sync with whom, as Music Assistant reports it
+        Ma fakeMa = new Ma("http://x", "") { @Override public Object cmd(String c, JSONObject a) throws Exception { return new JSONArray((
+            "[{'player_id':'up_lithe1','name':'Majlis','type':'player','available':true,'can_group_with':['up_lithe2']},"
+            + "{'player_id':'up_lithe2','name':'Kitchen','type':'player','available':true,'can_group_with':['up_lithe1']},"
+            + "{'player_id':'up_lithe3','name':'Busy','type':'player','available':true,'playback_state':'playing','can_group_with':[]},"
+            + "{'player_id':'up_dlna','name':'Old TV','type':'player','available':true,'can_group_with':[]},"
+            + "{'player_id':'ma_ajpanel_1','name':'Hidden panel','type':'player','available':true,'hide_in_ui':true},"
+            + "{'player_id':'ma_ajpanel_2','name':'Hall','type':'player','available':true,'can_group_with':['ma_ajpanel_3']},"
+            + "{'player_id':'ma_ajpanel_3','name':'Office','type':'player','available':true}]").replace('\'', '"')); } };
+        Site site = Site.fetch(fakeMa);
+        Site.Room lithe = site.room("up_lithe1"), hall = site.room("ma_ajpanel_2");
+        check(site.room("ma_ajpanel_1") == null, "a paired panel's own hidden player is not a room");
+        check(Site.canJoin(lithe, site.room("up_lithe2")), "speaker + speaker");
+        check(Site.canJoin(lithe, site.room("up_lithe3")), "a speaker that is only busy stays selectable");
+        check(!Site.canJoin(lithe, site.room("up_dlna")), "speaker + a player MA cannot sync");
+        check(!Site.canJoin(lithe, hall) && !Site.canJoin(hall, lithe), "speaker + panel amplifier: not in sync");
+        check(Site.canJoin(hall, site.room("ma_ajpanel_3")), "panel + panel as before");
+        check(Site.validSpeakerId("") && Site.validSpeakerId("up_a4c138d4a6b0") && !Site.validSpeakerId("a b") && !Site.validSpeakerId("x\ny"), "speaker id check");
 
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);

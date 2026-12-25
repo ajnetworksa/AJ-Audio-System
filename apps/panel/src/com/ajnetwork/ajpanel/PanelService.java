@@ -119,8 +119,13 @@ public class PanelService extends Service implements SnapProcess.Listener {
         return START_STICKY;
     }
 
+    private String lastPlayer = "";
     /** (re)apply settings: server, token, player on/off */
     public void reload() {
+        if (!cfg.maPlayerId().equals(lastPlayer)) {   // paired / unpaired: forget what belonged to the other player
+            if (!lastPlayer.isEmpty()) Log.i("player: this panel now controls " + cfg.maPlayerId() + (cfg.paired() ? " (speaker " + cfg.speakerName() + ")" : " (its own)"));
+            lastPlayer = cfg.maPlayerId(); originZone = ""; keptGroup = ""; lastKey = ""; lastSite = 0;
+        }
         ma.base = cfg.maBase();
         ma.token = cfg.token();
         String sig = cfg.player() + cfg.host() + cfg.snapPort() + cfg.hostId() + cfg.engine() + cfg.resample() + cfg.latencyMs() + cfg.systemVolume();
@@ -219,6 +224,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
     String statusLine(NowPlaying n) {
         if (n.error.equals("login needed")) return "Login needed (open AJ Panel → Settings, or deploy script)";
         if (!n.serverOk) return "Server " + cfg.host() + " not reachable" + (n.error.isEmpty() ? "" : " (" + n.error + ")");
+        if (!n.registered && cfg.paired()) return "Speaker “" + cfg.speakerName() + "” is not reachable (power / network?)";
         if (!n.registered) return "Waiting for Music Assistant to see this panel (" + cfg.maPlayerId() + ")";
         return "Ready · " + n.playerName;
     }

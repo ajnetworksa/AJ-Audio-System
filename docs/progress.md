@@ -40,6 +40,7 @@ Newest entries on top. Decisions are `D-###`.
 - **D-015** (2026-11-11) Phone side splits in two: **AJ Setup** (installer/admin app: rooms, groups, users, logs) and **AJ Audio** (optional client rooms remote). Same Flutter repo, two app targets. Clients mainly use AirPlay/Bluetooth to named groups.
 - **D-016** (2026-11-11) "Take a break": saved groups are MA **dynamic sync groups** (members = preset pulled in on play, removable per session, dissolve on stop – checked in sync_group/player.py). Break = `set_members(remove=[me])` + panel stores {group, until/mode}; at expiry `set_members(add=[me])` if the session still runs; while on a break the panel removes itself again if a new session pulls it in. Works on stock MA; moves server-side into ajsnap later so it survives panel reboots/offline.
 - **D-018** (2026-11-12) Android "any app → group" = AJ Audio Client capture → MA AriaCast Receiver (WebSocket PCM) + `select_source`; Media output stays Cast/Bluetooth-only (BUG-017). Apps renamed **AJ Audio Client** / **AJ Audio Installer**.
+- **D-030** (2026-12-25) Rooms without speaker cable = network speakers played by Music Assistant (AirPlay first, Google Cast second – no vendor API), the panel is paired 1:1 with its room's speaker (INTEGRATION C18). The panel's own MA player stays connected but hidden (identity, monitoring). In one house do not mix panel amplifiers and IP speakers if rooms must play in sync.
 - **D-029** (2026-11-24) Zigbee2MQTT on the panels = new EmberZNet 7.4+ NCP firmware on the radio, flashed through its own serial bootloader over the AJ Panel bridge – tested on the spare S10A_EN (192.168.8.60) first (not the X8), only after a read-only probe (chip, bootloader) and a fresh network backup; way back = network backup, another .gbl, Tuya image if found, SWD dump. For several panels: one coordinator + panels as routers preferred over one Z2M instance per panel.
 - **D-028** (2026-11-24) AJ Panel replaces the vendor apps as the panel's home screen: one native-Java app with the smart-home dashboard (v4 look) generated from Home Assistant areas/devices/entities, owner changes stored as differences in HA (frontend user data of the token's user, cached on the panel). Graphite default + pearl by day (auto by sun.sun, fixed per panel), full Arabic RTL UI, AJ branding only, owner name per site (EN/AR) shown on chosen panels, owner + installer PIN per panel. YouTube stays (with Google services, which it needs). Plan: "AJ Smart Panel – Complete System Plan" doc.
 - **D-027** (2026-11-18) MA strategy: **official Music Assistant image + our own plugins on top** (AJ Snap, AJ Cast, later AJ API), not a fork. First new plugin: **AJ Cast** (AriaCast-compatible receiver with dead-sender detection, takeover and jitter buffer, port 12899); apps prefer it and fall back to the official AriaCast Receiver.
@@ -57,6 +58,14 @@ Newest entries on top. Decisions are `D-###`.
 - **D-012** (2026-11-09) Git repo local in `AJ-Audio-System`, owner pushes manually to GitHub.
 
 ## Log
+
+### 2026-12-25
+- **AJ Panel 0.18.0 – pair a panel with an IP speaker (D-030, C18)** for a customer without speaker cable (Lithe Audio Pro planned): Settings →
+  Speaker, `/api/settings` `speaker_id`/`speaker_name`, `/api/info` `speaker_id/_name/_ok`. Built + JVM test; **no real speaker tested yet**.
+- Fixed the JVM test "bad token" (still expected the message from before 0.17.5; the GitHub APK build stops on a failing test).
+- Next here: Installer "Speaker" page (pair + hide the panel's own player in MA) · rooms with several IP speakers (pair with a group) ·
+  test with one Lithe Audio speaker before ordering for the whole house.
+- P8 192.168.8.53: radio on EmberZNet 7.5.2 (EZSP v13); vendor launcher removal (debloat stage 2) still open.
 
 ### 2026-12-17
 - **AJ Music Assistant 2.10.16-aj1:** rebased on Music Assistant 2.10.16 (last 2.10 patch release; upstream Snapcast changed

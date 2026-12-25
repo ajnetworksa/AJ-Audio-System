@@ -27,7 +27,7 @@ import android.widget.Toast;
  * Music screen) and the log only under Diagnostics. Same settings and actions as before.
  */
 public class SettingsActivity extends Activity implements PanelService.Listener {
-    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7, ZIGBEE = 8;
+    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7, ZIGBEE = 8, SPEAKER = 9;
     private static final String[][] SECTIONS = {
             {"Status", "Connections at a glance"},
             {"Sign in", "Panel user for Home Assistant + Music"},
@@ -38,6 +38,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             {"Updates", "AJ Panel version"},
             {"Diagnostics", "Log for support"},
             {"Zigbee radio", "Installer: coordinator or router, network"},
+            {"Speaker", "Installer: this panel's IP speaker"},
     };
 
     private Cfg cfg;
@@ -96,6 +97,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         for (int i = 0; i < SECTIONS.length; i++) list.addView(sectionRow(i));
         // installer-only sections: only after the INSTALLER PIN (not the owner PIN)
         rows[ZIGBEE].setVisibility(Cfg.installerActive() ? View.VISIBLE : View.GONE);
+        rows[SPEAKER].setVisibility(Cfg.installerActive() ? View.VISIBLE : View.GONE);
         ScrollView listScroll = new ScrollView(this); listScroll.setVerticalScrollBarEnabled(false);
         listScroll.addView(list);
         body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
@@ -144,6 +146,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             case UPDATES: buildUpdates(); break;
             case DIAG: buildDiag(); break;
             case ZIGBEE: if (Cfg.installerActive()) buildZigbee(); break;
+            case SPEAKER: if (Cfg.installerActive()) buildSpeaker(); break;
             default: break;
         }
         bodyScroll.scrollTo(0, 0);
@@ -334,6 +337,40 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         c.addView(logView, wrap());
         Button refresh = plain(c, "Refresh");
         refresh.setOnClickListener(v -> refreshLive());
+    }
+
+    // ------------------------------------------------------------------ IP speaker of this room (installer only, 0.18, C18)
+    private void buildSpeaker() {
+        LinearLayout c = card("Pair this panel with a network speaker (Lithe Audio, any AirPlay / Google Cast speaker Music Assistant sees). "
+                + "Music from this panel then always plays there; other rooms only when they are grouped.");
+        TextView now = info(c, "Plays on");
+        now.setText(cfg.paired() ? cfg.speakerName() : "This panel's own amplifier");
+        if (cfg.paired()) plain(c, "Unpair – use the panel's own amplifier").setOnClickListener(v -> pair("", ""));
+        LinearLayout l = card(null);
+        TextView st = small(l, "Looking for speakers in Music Assistant…");
+        new Thread(() -> {
+            java.util.List<Site.Room> found = new java.util.ArrayList<>(); String err = "";
+            try { for (Site.Room r : Site.fetch(new Ma(cfg.maBase(), cfg.token())).rooms) if (!r.panel() && !r.id.equals(cfg.ownPlayerId())) found.add(r); }
+            catch (Exception e) { err = String.valueOf(e.getMessage()); }
+            String error = err;
+            runOnUiThread(() -> {
+                if (section != SPEAKER || isFinishing()) return;
+                st.setText(!error.isEmpty() ? "Music Assistant does not answer: " + error : found.isEmpty()
+                        ? "No network speaker found. Switch on the AirPlay (best) or Google Cast provider in Music Assistant, and check that this panel's user may use the speaker."
+                        : "Tap the speaker of this room. Not sure which one it is? Rename it in Music Assistant first.");
+                for (Site.Room r : found) {
+                    boolean sel = r.id.equals(cfg.speakerId());
+                    plain(l, (sel ? "✓ " : "") + r.name).setOnClickListener(v -> { if (!sel) pair(r.id, r.name); });
+                }
+            });
+        }, "speakers").start();
+    }
+    private void pair(String id, String name) {
+        cfg.edit().putString("speaker_id", id).putString("speaker_name", name).commit();
+        PanelService sv = PanelService.instance;
+        if (sv == null) PanelService.start(this); else sv.reload();
+        Toast.makeText(this, id.isEmpty() ? "Unpaired" : "Paired with " + name, Toast.LENGTH_SHORT).show();
+        open(SPEAKER);
     }
 
     // ------------------------------------------------------------------ Zigbee radio (installer only, 0.17.1)

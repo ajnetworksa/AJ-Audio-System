@@ -41,6 +41,7 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 | B8 | **Spotify on the speakers** | Spotify → devices icon → pick the room (Spotify Connect) | – | TODO |
 | B9 | **iPhone: AirPlay to a room or group** | Control Centre → AirPlay → "<room> \| Music Assistant" · iPhone app install (Sideloadly) if used | – | TODO |
 | B10 | **Share the panel's own sound (Android 10 panels)** | another app plays → Share → rooms / group · Stop sharing | 0.5 | TODO |
+| B11 | **A room with a network (IP) speaker** | the panel plays only in its own room · volume · Rooms button = play together with other speakers · Bluetooth / YouTube on the panel → Play on this room's speaker | 0.18 | TODO |
 
 ## C. Basic troubleshooting (what the customer can fix alone)
 

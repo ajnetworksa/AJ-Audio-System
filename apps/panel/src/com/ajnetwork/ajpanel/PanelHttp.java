@@ -295,6 +295,12 @@ public class PanelHttp {
     private void applySettings(Map<String, String> args) {
         android.content.SharedPreferences.Editor ed = cfg.edit();
         if (args.containsKey("name")) ed.putString("name", args.get("name"));
+        // pair with an IP speaker (C18): speaker_id = Music Assistant player id, "" = unpair
+        if (args.containsKey("speaker_id") && Site.validSpeakerId(args.get("speaker_id").trim())) {
+            String sid = args.get("speaker_id").trim();
+            ed.putString("speaker_id", sid.equals(cfg.ownPlayerId()) ? "" : sid);
+            ed.putString("speaker_name", sid.isEmpty() ? "" : args.containsKey("speaker_name") ? args.get("speaker_name") : sid);
+        }
         if (args.containsKey("host") && args.get("host").matches("[A-Za-z0-9._-]{1,80}")) ed.putString("host", args.get("host"));
         if (args.containsKey("ma_port")) ed.putInt("ma_port", Integer.parseInt(args.get("ma_port")));
         if (args.containsKey("token") && !args.get("token").isEmpty()) ed.putString("token", args.get("token"));
@@ -347,7 +353,9 @@ public class PanelHttp {
     private JSONObject info() throws Exception {
         NowPlaying n = svc.now;
         return new JSONObject().put("app", "AJ Panel").put("version", version()).put("name", cfg.name())
-                .put("player_id", cfg.maPlayerId()).put("host_id", cfg.hostId())
+                .put("player_id", cfg.ownPlayerId()).put("host_id", cfg.hostId())
+                .put("speaker_id", cfg.speakerId()).put("speaker_name", cfg.speakerName())
+                .put("speaker_ok", cfg.paired() && n != null && n.registered && cfg.speakerId().equals(n.playerId))
                 .put("model", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE)
                 .put("sync_connected", svc.snap != null && svc.snap.connected).put("sync_restarts", svc.snap == null ? 0 : svc.snap.restarts)
                 .put("server", cfg.host()).put("logged_in", !cfg.token().isEmpty())

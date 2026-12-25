@@ -131,10 +131,20 @@ public class Cfg {
         }
         return id;
     }
-    public String maPlayerId() {
+    /** this panel's OWN Music Assistant player (its built-in sync player) – the panel's identity, never changes with pairing */
+    public String ownPlayerId() {
         String o = playerIdOverride();
         return o.isEmpty() ? "ma_" + hostId().replaceAll("\\W+", "") : o;
     }
+    /**
+     * The player this panel controls. Normally its own; a panel paired with an IP speaker (0.18, C18) controls that speaker:
+     * play, volume, groups, breaks, now playing – everything that asks "my player" follows.
+     */
+    public String maPlayerId() { return paired() ? speakerId() : ownPlayerId(); }
+    /** Music Assistant player id of the paired network speaker, "" = the panel's own amplifier */
+    public String speakerId() { return p.getString("speaker_id", ""); }
+    public String speakerName() { return p.getString("speaker_name", ""); }
+    public boolean paired() { return !speakerId().isEmpty(); }
 
     private static String mac() {
         try {

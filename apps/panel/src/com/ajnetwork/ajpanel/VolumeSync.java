@@ -70,7 +70,8 @@ public class VolumeSync {
 
     /** call from the poll thread with the latest MA state */
     public void update(NowPlaying n) {
-        if (!cfg.systemVolume() || !n.registered || n.volume < 0) return;
+        // paired with an IP speaker: its volume is not this panel's volume (the panel's own sound – ring, video – stays as it is)
+        if (cfg.paired() || !cfg.systemVolume() || !n.registered || n.volume < 0) return;
         try {
             long now = SystemClock.elapsedRealtime();
             if (stream == AudioManager.STREAM_ALARM && now - ownSetAt > OWN_SET_MS) {

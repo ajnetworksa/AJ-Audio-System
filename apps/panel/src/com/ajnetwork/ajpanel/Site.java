@@ -15,6 +15,20 @@ public class Site {
         public int volume = -1;
         public boolean playing() { return "playing".equals(state) || "paused".equals(state); }
         public List<String> members = new ArrayList<>();
+        /** players Music Assistant can play in sync with this one (AirPlay with AirPlay, panels with panels) */
+        public List<String> canGroup = new ArrayList<>();
+        public boolean panel() { return id.startsWith("ma_ajpanel_"); }
+    }
+    /** speaker_id from the Installer: "" is allowed (= unpair); no spaces or control characters */
+    public static boolean validSpeakerId(String id) { return id != null && id.matches("[A-Za-z0-9._:@-]{0,120}"); }
+    /**
+     * Can {@code r} be added to a group led by {@code mine}? Panels (Snapcast) and IP speakers (AirPlay …) are different systems:
+     * Music Assistant refuses to sync them. A busy room is not in MA's list only because it plays, so it stays allowed.
+     */
+    public static boolean canJoin(Room mine, Room r) {
+        if (mine == null || r == null || mine.id.equals(r.id) || mine.canGroup.contains(r.id)) return true;
+        if (mine.panel() && r.panel()) return true;
+        return !mine.panel() && !r.panel() && (r.playing() || !r.syncedTo.isEmpty() || !r.activeGroup.isEmpty());
     }
     public static class Group {
         public String id, name, state = "idle", title = "", artist = "", image = "";
@@ -64,6 +78,7 @@ public class Site {
                 x.syncedTo = s(p, "synced_to"); x.activeGroup = s(p, "active_group");
                 x.available = p.optBoolean("available", true);
                 x.members = list(p.optJSONArray("group_members"));
+                x.canGroup = list(p.optJSONArray("can_group_with"));
                 site.rooms.add(x);
             }
         }

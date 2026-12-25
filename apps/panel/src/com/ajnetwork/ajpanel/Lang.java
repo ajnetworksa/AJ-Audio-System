@@ -308,6 +308,8 @@ public final class Lang {
         r("Rejoin", "العودة");
         r("Results for “", "نتائج “");
         r("Rooms", "الغرف");
+        r("Other kind of speaker – cannot play in sync with this room", "نوع سماعة مختلف – لا يمكن تشغيله بالتزامن مع هذه الغرفة");
+        r("Play on this room's speaker", "تشغيل على سماعة هذه الغرفة");
         r("Scenes", "المشاهد");
         r("Search songs, artists, radio", "ابحث عن أغانٍ أو فنانين أو راديو");
         r("Searching for “", "جارٍ البحث عن “");

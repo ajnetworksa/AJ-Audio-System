@@ -905,7 +905,8 @@ public class MainActivity extends Activity implements PanelService.Listener {
         musicTarget.setMaxWidth(dp(220));
         tgt.addView(musicTarget);
         tgt.addView(new Icon(this, CHEVRON, SUB), new LinearLayout.LayoutParams(dp(18), dp(18)));
-        tgt.setOnClickListener(v -> openTargetPicker());
+        // paired with a speaker: music always plays there; other rooms only by grouping them
+        tgt.setOnClickListener(v -> { if (cfg.paired()) openGroupSheet(); else openTargetPicker(); });
         tgt.setContentDescription(Lang.tr("Where to play"));
         head.addView(tgt, side(-2, 44, 12));
         col.addView(head);
@@ -950,7 +951,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
 
     /** the player the Music page plays on */
     private String target() {
-        if (!playTarget.isEmpty()) return playTarget;
+        if (!playTarget.isEmpty() && !cfg.paired()) return playTarget;
         Site st = site();
         return st == null ? me() : myZone(st);
     }
@@ -1309,7 +1310,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
         foot.addView(go, new LinearLayout.LayoutParams(-2, dp(52)));
         sh.addView(foot, top(-1, -2, 14));
         go.setOnClickListener(v -> {
-            if (shareGroup.isEmpty() && sharePick.isEmpty()) return;
+            if (shareGroup.isEmpty() && sharePick.isEmpty() && !cfg.paired()) return;
             String label;
             if (!shareGroup.isEmpty()) label = st.nameOf(shareGroup);
             else { List<String> names = new ArrayList<>(); names.add(myName()); for (String id : sharePick) names.add(st.nameOf(id)); label = android.text.TextUtils.join(", ", names); }
@@ -1359,15 +1360,15 @@ public class MainActivity extends Activity implements PanelService.Listener {
         }
         list.addView(Theme.text(this, Lang.tr("Or rooms (") + myName() + " plays too)", 15, SUB, MEDIUM), top(-2, -2, 18));
         for (Site.Room r : st.rooms) {
-            if (r.id.equals(me())) continue;
+            if (r.id.equals(me()) || !Site.canJoin(st.room(me()), r)) continue;
             boolean sel = sharePick.contains(r.id);
             View row = shareRow(SPEAKER, r.name, !r.available ? Lang.tr("Offline") : r.playing() && !r.title.isEmpty() ? Lang.tr("Playing ") + r.title : "", sel, false,
                     () -> { if (sel) sharePick.remove(r.id); else sharePick.add(r.id); shareGroup = ""; renderShareList(list, go); });
             if (!r.available) { row.setAlpha(0.4f); row.setOnClickListener(null); }
             list.addView(row);
         }
-        go.setText(!shareGroup.isEmpty() ? Lang.tr("Play in ") + st.nameOf(shareGroup) : sharePick.isEmpty() ? Lang.tr("Pick rooms") : Lang.tr("Play in ") + (sharePick.size() + 1) + " rooms");
-        go.setAlpha(shareGroup.isEmpty() && sharePick.isEmpty() ? 0.5f : 1f);
+        go.setText(!shareGroup.isEmpty() ? Lang.tr("Play in ") + st.nameOf(shareGroup) : sharePick.isEmpty() ? (cfg.paired() ? Lang.tr("Play on this room's speaker") : Lang.tr("Pick rooms")) : Lang.tr("Play in ") + (sharePick.size() + 1) + " rooms");
+        go.setAlpha(shareGroup.isEmpty() && sharePick.isEmpty() && !cfg.paired() ? 0.5f : 1f);
     }
 
     private View shareRow(int icon, String name, String sub, boolean sel, boolean radio, Runnable tap) {
@@ -1456,6 +1457,9 @@ public class MainActivity extends Activity implements PanelService.Listener {
         Site st = site();
         if (st == null || sheetList == null) return;
         sheetList.removeAllViews(); sheetVols.clear();
+        Site.Room mine = st.room(me());
+        boolean solo = sheetStart.size() <= 1;   // already grouped: Music Assistant knows best
+        picked.removeIf(id -> solo && !sheetStart.contains(id) && !Site.canJoin(mine, st.room(id)));
         List<Site.Room> order = new ArrayList<>(st.rooms);
         for (int k = 0; k < order.size(); k++) if (order.get(k).id.equals(me())) { order.add(0, order.remove(k)); break; }
         for (Site.Room r : order) {
@@ -1471,7 +1475,9 @@ public class MainActivity extends Activity implements PanelService.Listener {
             top.addView(tick, new LinearLayout.LayoutParams(dp(28), dp(28)));
             LinearLayout tx = new LinearLayout(this); tx.setOrientation(LinearLayout.VERTICAL); tx.setPaddingRelative(dp(16), 0, 0, 0);
             tx.addView(Theme.text(this, r.name + (isMe ? "  (this room)" : ""), 17, TEXT, MEDIUM));
+            boolean fits = !solo || member || Site.canJoin(mine, r);
             String status = !r.available ? Lang.tr("Offline")
+                    : !fits ? Lang.tr("Other kind of speaker – cannot play in sync with this room")
                     : member && !isMe ? Lang.tr("Playing with this room")
                     : r.playing() && !r.title.isEmpty() ? Lang.tr("Playing ") + r.title : "";
             if (!status.isEmpty()) { TextView s = Theme.text(this, status, 13, SUB, REGULAR); s.setPaddingRelative(0, dp(4), 0, 0); tx.addView(s); }
@@ -1487,8 +1493,8 @@ public class MainActivity extends Activity implements PanelService.Listener {
                 row.addView(vr);
                 sheetVols.put(r.id, s);
             }
-            row.setAlpha(r.available ? 1f : 0.4f);
-            if (!isMe && r.available) {
+            row.setAlpha(r.available && fits ? 1f : 0.4f);
+            if (!isMe && r.available && fits) {
                 clickable(row, box(this, 0x00000000, 12), 12);
                 row.setOnClickListener(v -> { if (sel) picked.remove(r.id); else picked.add(r.id); renderSheet(); });
             }

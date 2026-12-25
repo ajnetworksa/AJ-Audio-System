@@ -142,6 +142,15 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## T. IP speaker of a room (AJ Panel 0.18.0, INTEGRATION C18)
+- **Settings → Speaker** (only after the installer PIN, like Zigbee radio): "Plays on", the list of network speakers Music Assistant
+  sees (AirPlay / Google Cast …, no panels), tap = pair, **Unpair – use the panel's own amplifier**.
+- A paired panel **is** the remote of that speaker: player, volume, now playing, Break and Share act on it. The Music page has no
+  "Play on" choice – it always plays on the paired speaker; the pill opens **Group rooms** instead.
+- Group sheet: speakers of another kind (panel amplifier ↔ IP speaker) are grey: "Other kind of speaker – cannot play in sync".
+- Sound of the panel itself (Bluetooth, YouTube on the panel): Rooms → "Play on this room's speaker" (Android 10+ panels).
+- Speaker offline: "Speaker “Majlis” is not reachable (power / network?)". Pairing with a group of speakers is not possible yet.
+
 ## S. Simple music player (AJ Panel 0.17.2, owner's choice 2026-12-16)
 - While music plays, the Music screen's "Playing" page is the simple player the owner liked on the Judian panels: blurred cover
   as background, a soft **pill card** with the **round cover** (ring) on the left, "Song   Artist" on one line, **⏮ ⏯ ⏭** (play/pause
