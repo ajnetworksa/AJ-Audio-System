@@ -64,3 +64,4 @@ tools/debloat/
 *.gbl
 *.ebl
 *.apk
+tools/aj_only/

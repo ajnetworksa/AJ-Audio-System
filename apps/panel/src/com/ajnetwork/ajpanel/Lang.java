@@ -24,6 +24,9 @@ public final class Lang {
         t("security", "Security", "الأمان");
         t("apps", "Apps", "التطبيقات");
         t("settings", "Settings", "الإعدادات");
+        t("screen_off", "Screen off", "إطفاء الشاشة");
+        t("cable", "Network cable", "كابل الشبكة");
+        t("no_network", "No network", "لا توجد شبكة");
         t("back", "Back", "رجوع");
         // states
         t("on", "On", "تشغيل");
@@ -371,6 +374,10 @@ public final class Lang {
         r("Mine", "خاصة بي");
         r("songs", "أغنية");
         r("Back", "رجوع");
+        r("Date & time", "التاريخ والوقت");
+        r("All Android settings", "كل إعدادات أندرويد");
+        r("Turn AJ-only mode on", "تشغيل وضع AJ فقط");
+        r("Turn AJ-only mode off", "إيقاف وضع AJ فقط");
         r("Play all", "تشغيل الكل");
         r("Empty – add songs with + in Songs or search", "فارغة – أضف الأغاني بزر + من الأغاني أو البحث");
     }

@@ -67,6 +67,11 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     /** the dashboard is in front (floating card / share button stay hidden) */
     static volatile boolean visible;
 
+    private final QuickPanel quick = new QuickPanel(this, new QuickPanel.Host() {
+        public void quickSettings() { withPin(Cfg.OWNER, () -> startActivity(new Intent(HomeActivity.this, SettingsActivity.class))); }
+        public void quickScreenOff() { if (saver == null) showSaver(); }
+    });
+
     private DashHub hub() { PanelService s = PanelService.instance; return s == null ? null : s.hub; }
     @Override public Ha ha() { DashHub d = hub(); Ha a = d == null ? null : d.ha; return a == null ? EMPTY : a; }
     private Dash dash() { DashHub d = hub(); return d == null ? new Dash() : d.dash; }
@@ -94,6 +99,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         setContentView(root);
         int p0 = getIntent().getIntExtra("page", HOME); if (p0 != MUSIC) page = p0;
         build();
+        root.post(() -> { if (!isFinishing()) fromMusic(getIntent()); });
     }
 
     private void immersive() {
@@ -116,6 +122,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         super.onPause();
     }
     @Override public void onBackPressed() {
+        if (quick.close()) return;
         if (overlay.getChildCount() > 0) { closeSheet(); return; }
         if (page == ROOM) { showPage(ROOMS); return; }
         if (page != HOME) { showPage(HOME); return; }
@@ -128,8 +135,17 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
             return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
         } catch (Exception e) { return false; }
     }
+    /** the music screen asks for "screen off" or the settings (behind the PIN) */
+    private boolean fromMusic(Intent i) {
+        boolean off = i.getBooleanExtra("screen_off", false), set = i.getBooleanExtra("settings", false);
+        i.removeExtra("screen_off"); i.removeExtra("settings");
+        if (off) showSaver();
+        else if (set) withPin(Cfg.OWNER, () -> startActivity(new Intent(this, SettingsActivity.class)));
+        return off || set;
+    }
     @Override protected void onNewIntent(Intent i) {
-        super.onNewIntent(i); closeSheet(); hideSaver();
+        super.onNewIntent(i); quick.close(); closeSheet(); hideSaver();
+        if (fromMusic(i)) return;
         int p = i.getIntExtra("page", HOME);
         if (p == MUSIC) p = HOME;
         if (page != p) showPage(p);
@@ -138,6 +154,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
         lastTouch = System.currentTimeMillis();
         if (saver != null) { if (e.getActionMasked() == MotionEvent.ACTION_UP) hideSaver(); return true; }
+        if (quick.touch(e)) { MotionEvent x = MotionEvent.obtain(e); x.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(x); x.recycle(); return true; }
         return super.dispatchTouchEvent(e);
     }
 
@@ -656,6 +673,11 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (appSet("apps_hidden").contains(pkg)) return true;
         return HIDE_BY_DEFAULT.contains(label.trim().toLowerCase(java.util.Locale.ROOT)) && !appSet("apps_shown").contains(pkg);
     }
+    /** AJ-only mode: apps that came with the panel are hidden too (YouTube and Chrome stay; "Show app" brings one back) */
+    private boolean stockApp(String pkg, ResolveInfo r) {
+        return AjOnly.on(this) && (r.activityInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                && !pkg.contains("youtube") && !pkg.equals("com.android.chrome") && !appSet("apps_shown").contains(pkg);
+    }
     private void setAppHidden(String pkg, boolean hide) {
         java.util.Set<String> h = appSet("apps_hidden"), sh = appSet("apps_shown");
         if (hide) { h.add(pkg); sh.remove(pkg); } else { h.remove(pkg); sh.add(pkg); }
@@ -671,7 +693,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         int hiddenN = 0;
         for (ResolveInfo r : l) {
             String pkg = r.activityInfo.packageName, cls = r.activityInfo.name, label = String.valueOf(r.loadLabel(pm));
-            boolean hidden = appHidden(pkg, label);
+            boolean hidden = appHidden(pkg, label) || stockApp(pkg, r);
             if (hidden) hiddenN++;
             if (hidden && !showHiddenApps) continue;
             Runnable open = () -> {

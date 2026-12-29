@@ -103,6 +103,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
         hub = new DashHub(this, cfg);
         http = new PanelHttp(this, cfg);
         http.start();
+        AjOnly.apply(this);
         bridge = new DlnaMetaBridge(this, paused -> {
             NowPlaying n = now;
             if (n == null) return;

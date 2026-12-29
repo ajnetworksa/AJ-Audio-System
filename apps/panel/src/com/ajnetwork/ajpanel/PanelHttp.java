@@ -295,6 +295,7 @@ public class PanelHttp {
     private void applySettings(Map<String, String> args) {
         android.content.SharedPreferences.Editor ed = cfg.edit();
         if (args.containsKey("name")) ed.putString("name", args.get("name"));
+        if (args.containsKey("aj_only")) AjOnly.set(svc, Boolean.parseBoolean(args.get("aj_only")));
         // pair with an IP speaker (C18): speaker_id = Music Assistant player id, "" = unpair
         if (args.containsKey("speaker_id") && Site.validSpeakerId(args.get("speaker_id").trim())) {
             String sid = args.get("speaker_id").trim();
@@ -354,6 +355,7 @@ public class PanelHttp {
         NowPlaying n = svc.now;
         return new JSONObject().put("app", "AJ Panel").put("version", version()).put("name", cfg.name())
                 .put("player_id", cfg.ownPlayerId()).put("host_id", cfg.hostId())
+                .put("aj_only", AjOnly.on(svc)).put("aj_only_state", AjOnly.state).put("home_app", AjOnly.homeApp(svc))
                 .put("speaker_id", cfg.speakerId()).put("speaker_name", cfg.speakerName())
                 .put("speaker_ok", cfg.paired() && n != null && n.registered && cfg.speakerId().equals(n.playerId))
                 .put("model", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE)

@@ -142,6 +142,14 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## U. AJ-only mode: the panel looks like our own (AJ Panel 0.19.0, D-031)
+- **One script:** `tools\panel_aj_only.bat -panels <ip>` (read only) → `-apply` (update, vendor apps off, home, lock, restart, check) → `-off` (undo).
+- AJ Panel = fixed home screen; Android's swipe-down closed (device owner; else the panel's own adb, sent again at every start); lock screen off (device owner).
+- **Our swipe-down** (top edge, dashboard + music screen): time, network, volume, brightness, Screen off, Settings (owner PIN).
+- **Settings → Panel** (installer PIN): Wi-Fi, Bluetooth, date & time, all Android settings (stock pages), AJ-only mode on/off.
+- Apps page hides every app that came with the panel (YouTube / Chrome stay; Show hidden apps → Show app brings one back).
+- Not possible without the maker's firmware: boot logo / boot animation. Stock Wi-Fi/Bluetooth pages keep Android's look (own pages = later).
+
 ## T. IP speaker of a room (AJ Panel 0.18.0, INTEGRATION C18)
 - **Settings → Speaker** (only after the installer PIN, like Zigbee radio): "Plays on", the list of network speakers Music Assistant
   sees (AirPlay / Google Cast …, no panels), tap = pair, **Unpair – use the panel's own amplifier**.

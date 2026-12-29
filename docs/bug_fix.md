@@ -303,3 +303,9 @@ Files, Calculator, Clock, Launcher …); every other app with a launcher icon sh
   calls (each was a failed login for HA, and with HA's ip_ban it can get the panel's address banned). Header chip "Home Assistant
   token rejected"; signing in again (Settings → Sign in / Installer) starts a fresh connection.
 - Which device causes the failed logins: the HA notification text names the IP address and the browser/app.
+
+## FIX-050
+**BUG-052** – `BootReceiver` action `HOME_ON` (`--ez on true|false`) → `AjOnly.homeAlias`; panel_debloat stage 2 checks that AJ Panel is offered before anything is removed. Verify: `panel_aj_only.bat -panels <ip>` shows `home com.ajnetwork.ajpanel`. Undo: `-off`.
+
+## FIX-051
+**BUG-053** – `MainActivity.openSettings()` goes through the dashboard's PIN. Verify: Music → Settings asks for the PIN.

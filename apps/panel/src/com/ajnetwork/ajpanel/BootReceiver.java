@@ -24,6 +24,9 @@ public class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String a = i.getAction() == null ? "" : i.getAction();
         if (a.endsWith(".ADB_PAIR")) { LocalAdb.pair(c); return; }
+        // offer AJ Panel as home screen / AJ-only mode (tools\\panel_debloat, panel_aj_only): only the app can switch its own HomeAlias on
+        if (a.endsWith(".HOME_ON")) { AjOnly.homeAlias(c, i.getBooleanExtra("on", true)); return; }
+        if (a.endsWith(".AJ_ONLY")) { AjOnly.set(c, i.getBooleanExtra("on", true)); PanelService.start(c); return; }
         if (a.endsWith(".RELEASE_OWNER")) { Log.i("device owner released: " + AdminReceiver.release(c)); return; }
         if (a.endsWith(".STOP")) { c.stopService(new Intent(c, PanelService.class)); Log.i("stopped by broadcast"); return; }
         if (a.endsWith(".LOGIN")) {

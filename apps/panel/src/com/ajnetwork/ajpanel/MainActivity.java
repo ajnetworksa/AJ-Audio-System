@@ -98,7 +98,7 @@ public class MainActivity extends Activity implements PanelService.Listener {
         PanelService ps = svc();
         Dash dash = ps == null || ps.hub == null ? new Dash() : ps.hub.dash;
         nav = Nav.build(this, Nav.MUSIC, dash, pg -> { if (pg == Nav.MUSIC) show(NOW); else if (cfg.dashboard()) Nav.open(this, pg); },
-                () -> startActivity(new Intent(this, SettingsActivity.class)));
+                this::openSettings);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         col.addView(buildTabs(), new LinearLayout.LayoutParams(-1, -2));
         content = new FrameLayout(this);
@@ -163,7 +163,21 @@ public class MainActivity extends Activity implements PanelService.Listener {
         if (builtSkin != Nav.skin(cfg, svc() == null || svc().hub == null ? null : svc().hub.ha) || builtAr != "ar".equals(cfg.lang())) { recreate(); return; }
         visible = true; PanelService.addListener(this); h.post(tick); PanelService s = svc(); if (s != null && s.shareBubble != null) s.shareBubble.remove(); }
     @Override protected void onPause() { visible = false; PanelService.removeListener(this); h.removeCallbacks(tick); super.onPause(); }
+    /** settings are behind the owner PIN, asked on the dashboard (before 0.19.0 this button skipped it – BUG-053) */
+    private void openSettings() {
+        if (!cfg.dashboard()) { startActivity(new Intent(this, SettingsActivity.class)); return; }
+        startActivity(new Intent(this, HomeActivity.class).putExtra("settings", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+    private final QuickPanel quick = new QuickPanel(this, new QuickPanel.Host() {
+        public void quickSettings() { openSettings(); }
+        public void quickScreenOff() { startActivity(new Intent(MainActivity.this, HomeActivity.class).putExtra("screen_off", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
+    });
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (quick.touch(e)) { android.view.MotionEvent x = android.view.MotionEvent.obtain(e); x.setAction(android.view.MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(x); x.recycle(); return true; }
+        return super.dispatchTouchEvent(e);
+    }
     @Override public void onBackPressed() {
+        if (quick.close()) return;
         if (sheetLayer.getVisibility() == View.VISIBLE) { closeSheet(); return; }
         if (page != NOW) { show(NOW); return; }
         super.onBackPressed();

@@ -27,7 +27,7 @@ import android.widget.Toast;
  * Music screen) and the log only under Diagnostics. Same settings and actions as before.
  */
 public class SettingsActivity extends Activity implements PanelService.Listener {
-    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7, ZIGBEE = 8, SPEAKER = 9;
+    private static final int STATUS = 0, ACCOUNT = 1, HOME = 2, LOOK = 3, SECURITY = 4, MUSIC = 5, UPDATES = 6, DIAG = 7, ZIGBEE = 8, SPEAKER = 9, PANEL = 10;
     private static final String[][] SECTIONS = {
             {"Status", "Connections at a glance"},
             {"Sign in", "Panel user for Home Assistant + Music"},
@@ -39,6 +39,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             {"Diagnostics", "Log for support"},
             {"Zigbee radio", "Installer: coordinator or router, network"},
             {"Speaker", "Installer: this panel's IP speaker"},
+            {"Panel", "Installer: Wi-Fi, Bluetooth, clock, AJ-only mode"},
     };
 
     private Cfg cfg;
@@ -98,6 +99,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         // installer-only sections: only after the INSTALLER PIN (not the owner PIN)
         rows[ZIGBEE].setVisibility(Cfg.installerActive() ? View.VISIBLE : View.GONE);
         rows[SPEAKER].setVisibility(Cfg.installerActive() ? View.VISIBLE : View.GONE);
+        rows[PANEL].setVisibility(Cfg.installerActive() ? View.VISIBLE : View.GONE);
         ScrollView listScroll = new ScrollView(this); listScroll.setVerticalScrollBarEnabled(false);
         listScroll.addView(list);
         body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
@@ -147,6 +149,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             case DIAG: buildDiag(); break;
             case ZIGBEE: if (Cfg.installerActive()) buildZigbee(); break;
             case SPEAKER: if (Cfg.installerActive()) buildSpeaker(); break;
+            case PANEL: if (Cfg.installerActive()) buildPanel(); break;
             default: break;
         }
         bodyScroll.scrollTo(0, 0);
@@ -311,6 +314,23 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
                 try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
                 catch (Exception e) { Toast.makeText(this, "Use the deploy script (appops)", Toast.LENGTH_LONG).show(); }
             else Toast.makeText(this, "Already allowed", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    /** installer: the few Android pages still needed on a wall panel, and AJ-only mode */
+    private void buildPanel() {
+        LinearLayout n = card("These open the panel's own Android pages. Back returns here.");
+        String[][] pages = {{"Wi-Fi", Settings.ACTION_WIFI_SETTINGS}, {"Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS},
+                {"Date & time", Settings.ACTION_DATE_SETTINGS}, {"All Android settings", Settings.ACTION_SETTINGS}};
+        for (String[] pg : pages) plain(n, Lang.tr(pg[0])).setOnClickListener(v -> {
+            try { startActivity(new Intent(pg[1])); } catch (Exception e) { Toast.makeText(this, "This panel has no such page", Toast.LENGTH_SHORT).show(); }
+        });
+        LinearLayout c = card("AJ-only mode: AJ Panel is the fixed home screen, Android's swipe-down is closed (ours opens instead) and the panel's stock apps are hidden.");
+        small(c, AjOnly.state + "\n" + "home: " + AjOnly.homeApp(this));
+        boolean on = AjOnly.on(this);
+        plain(c, Lang.tr(on ? "Turn AJ-only mode off" : "Turn AJ-only mode on")).setOnClickListener(v -> {
+            AjOnly.set(this, !on);
+            v.postDelayed(() -> { if (section == PANEL && !isFinishing()) open(PANEL); }, 2500);
         });
     }
 

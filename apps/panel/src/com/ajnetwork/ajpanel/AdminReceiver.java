@@ -9,7 +9,7 @@ import android.content.Context;
  * Lets AJ Panel be the panel's "device owner" – set once from a PC:
  *   adb shell dpm set-device-owner com.ajnetwork.ajpanel/.AdminReceiver   (tools\panel_silent_updates.bat)
  * Android then installs AJ Panel updates (Installer app, GitHub) without anyone tapping "Install" on the panel.
- * No other policy is used. Undo: panel_silent_updates.bat -off  (AJ Panel gives the role back itself).
+ * In AJ-only mode (0.19.0, {@link AjOnly}) it also fixes AJ Panel as home screen and closes Android's swipe-down and lock screen. Undo: panel_silent_updates.bat -off  (AJ Panel gives the role back itself).
  */
 public class AdminReceiver extends DeviceAdminReceiver {
     static boolean owner(Context c) {
@@ -23,6 +23,7 @@ public class AdminReceiver extends DeviceAdminReceiver {
         try {
             DevicePolicyManager dpm = (DevicePolicyManager) c.getSystemService(Context.DEVICE_POLICY_SERVICE);
             if (!dpm.isDeviceOwnerApp(c.getPackageName())) return true;
+            AjOnly.policies(c, false);
             dpm.clearDeviceOwnerApp(c.getPackageName());
             return true;
         } catch (Exception e) { Log.e("release device owner", e); return false; }

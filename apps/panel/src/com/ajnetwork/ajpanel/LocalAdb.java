@@ -35,6 +35,12 @@ final class LocalAdb {
         }, "aj-adb-pair").start();
     }
 
+    /** run one of our own fixed commands on the panel's own adb; its output ("" = fine), null = not reachable */
+    static String run(Context c, String cmd) {
+        try (Adb a = new Adb("127.0.0.1", 5555, new File(c.getFilesDir(), "adb"), 5_000)) { return a.shell(cmd).trim(); }
+        catch (Exception e) { Log.i("local adb: " + e.getMessage()); return null; }
+    }
+
     /** install an APK over the panel's own adb; null = sent ok (the app restarts by itself), else the error */
     static String install(Context c, byte[] apk) {
         try (Adb a = new Adb("127.0.0.1", 5555, new File(c.getFilesDir(), "adb"), 5_000)) {

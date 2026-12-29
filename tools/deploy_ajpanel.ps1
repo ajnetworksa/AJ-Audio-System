@@ -161,12 +161,12 @@ foreach ($entry in $panels.Split(",")) {
     "judian panel: background mode" | Out-File -Append $log -Encoding utf8
   } else {
     if ($asHome) {
-      & $ADB -s $dev shell pm enable "$PKG/.HomeAlias" | Tee-Object -Append $log
+      & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.HOME_ON" | Tee-Object -Append $log
       & $ADB -s $dev shell cmd package set-home-activity "$PKG/.HomeAlias" | Tee-Object -Append $log
       Write-Host "AJ Panel is now the home screen (Home button opens it). Undo with -restoreHome"
     }
     if ($restoreHome) {
-      & $ADB -s $dev shell pm disable "$PKG/.HomeAlias" | Tee-Object -Append $log
+      & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.HOME_ON" --ez on false | Tee-Object -Append $log
       Write-Host "Vendor home screen restored (press Home once and pick it if Android asks)"
     }
     & $ADB -s $dev shell am start -n "$PKG/.MainActivity" | Tee-Object -Append $log
