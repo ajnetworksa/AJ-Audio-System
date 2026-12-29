@@ -142,6 +142,14 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - Ring popup: smaller title, Open / Answer / Close two per row under the picture.
 - Music screen: 0.8 scale, bottom bar, one song per line.
 
+## V. Standby screen with an own file (AJ Panel 0.20.0, D-032)
+- **Settings → Look & screen → Standby screen:** Choose a file (Android's file picker, also a USB stick) · Preview · Remove = only the clock ·
+  small clock in the corner · "Play for" minutes (default 30, 0 = non-stop for a show room). **No file = the clock as before.**
+- Video (MP4 H.264, up to 1920×1080, silent, loops), GIF, PNG/JPG: a logo (plain or transparent background) is shown whole and breathes gently, a
+  photo fills the screen with a slow zoom. Best size = the panel's own: 1280×800 (P8/X8/S10A), 480×480 (4"), 1024×600 (DSPPA), 1440×720 (px30).
+- 22:00–06:00 always the dim clock (with the night security view). A file the panel can't play → clock. Copied into the app (max 200 MB), works offline.
+- From the PC: `tools\panel_standby.bat -panels <ip,ip> -folder <folder>` picks the file by screen size; `-file`, `-minutes 0`, `-noClock`, `-clear`.
+
 ## U. AJ-only mode: the panel looks like our own (AJ Panel 0.19.0, D-031)
 - **One script:** `tools\panel_aj_only.bat -panels <ip>` (read only) → `-apply` (update, vendor apps off, home, lock, restart, check) → `-off` (undo).
 - AJ Panel = fixed home screen; Android's swipe-down closed (device owner; else the panel's own adb, sent again at every start); lock screen off (device owner).

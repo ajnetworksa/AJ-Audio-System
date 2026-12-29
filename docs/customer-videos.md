@@ -43,6 +43,7 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 | B10 | **Share the panel's own sound (Android 10 panels)** | another app plays → Share → rooms / group · Stop sharing | 0.5 | TODO |
 | B11 | **A room with a network (IP) speaker** | the panel plays only in its own room · volume · Rooms button = play together with other speakers · Bluetooth / YouTube on the panel → Play on this room's speaker | 0.18 | TODO |
 | B12 | **Swipe down on the panel** | volume · screen brightness · Screen off · Settings | 0.19 | TODO |
+| B13 | **Your own standby screen** | Settings → Look & screen → Standby screen → Choose a file · Preview · Remove = clock | 0.20 | TODO |
 
 ## C. Basic troubleshooting (what the customer can fix alone)
 

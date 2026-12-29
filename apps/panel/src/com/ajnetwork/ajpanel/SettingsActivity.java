@@ -32,7 +32,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             {"Status", "Connections at a glance"},
             {"Sign in", "Panel user for Home Assistant + Music"},
             {"Home Assistant", "Address, token, room"},
-            {"Look & screen", "Theme, language, owner name, screensaver"},
+            {"Look & screen", "Theme, language, owner name, standby screen"},
             {"PINs", "Owner and installer PIN"},
             {"Music", "Server, panel name, sound"},
             {"Updates", "AJ Panel version"},
@@ -265,6 +265,45 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
             saveDash(m);
             if (!looks[look[0]].equals(cfg.look()) || ar[0] != "ar".equals(cfg.lang())) recreate();
         });
+        buildStandby();
+    }
+
+    // ---------------- standby screen: clock, or an own picture / GIF / video (0.20.0)
+    private static final int PICK_STANDBY = 71;
+    private TextView standbyInfo;
+    private void buildStandby() {
+        LinearLayout c = card(Lang.tr("Standby screen: the clock, or your own picture, GIF or video. Nothing chosen = only the clock."));
+        boolean on = Standby.active(this);
+        standbyInfo = small(c, Lang.tr("Now") + ": " + (on ? Standby.name(this) : Lang.tr("Clock")));
+        primary(c, Lang.tr(on ? "Change the file" : "Choose a file")).setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+            try { startActivityForResult(i, PICK_STANDBY); } catch (Exception e) { standbyInfo.setText("This panel has no file picker – use tools\\panel_standby.bat"); }
+        });
+        if (!on) return;
+        plain(c, Lang.tr("Preview")).setOnClickListener(v -> startActivity(new Intent(this, HomeActivity.class).putExtra("standby_preview", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
+        plain(c, Lang.tr("Remove – show only the clock")).setOnClickListener(v -> { Standby.clear(this); open(LOOK); });
+        toggle(c, Lang.tr("Small clock in the corner"), Standby.clock(this)).setOnCheckedChangeListener((b, x) -> Standby.clock(this, x));
+        EditText min = field(c, Lang.tr("Play for (minutes, 0 = non-stop), then the clock"), String.valueOf(Standby.minutes(this)), "", false);
+        min.setInputType(InputType.TYPE_CLASS_NUMBER);
+        min.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int d) { }
+            public void onTextChanged(CharSequence s, int a, int b, int d) { }
+            public void afterTextChanged(android.text.Editable s) { try { Standby.minutes(SettingsActivity.this, Integer.parseInt(s.toString().trim())); } catch (Exception ignored) { } }
+        });
+        small(c, Lang.tr("Always silent. From 22:00 to 06:00 the dim clock is shown."));
+    }
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PICK_STANDBY || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (standbyInfo != null) standbyInfo.setText(Lang.tr("Copying…"));
+        new Thread(() -> {
+            String name = "", err;
+            try (android.database.Cursor q = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (q != null && q.moveToFirst()) name = q.getString(0); } catch (Exception ignored) { }
+            try { err = Standby.set(getApplicationContext(), getContentResolver().openInputStream(uri), name); } catch (Exception e) { err = "Cannot read this file: " + e.getMessage(); }
+            final String fe = err;
+            runOnUiThread(() -> { if (isFinishing()) return; if (section == LOOK) open(LOOK); if (fe != null) { if (standbyInfo != null && section == LOOK) standbyInfo.setText(fe); Toast.makeText(this, fe, Toast.LENGTH_LONG).show(); } });
+        }, "standby-copy").start();
     }
 
     private void buildPins() {

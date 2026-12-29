@@ -138,6 +138,9 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     /** the music screen asks for "screen off" or the settings (behind the PIN) */
     private boolean fromMusic(Intent i) {
         boolean off = i.getBooleanExtra("screen_off", false), set = i.getBooleanExtra("settings", false);
+        if (i.getBooleanExtra("standby_preview", false) && Standby.active(this)) {   // Settings → Standby screen → Preview (also at night)
+            i.removeExtra("standby_preview"); hideSaver(); preview = true; showSaver(true); return true;
+        }
         i.removeExtra("screen_off"); i.removeExtra("settings");
         if (off) showSaver();
         else if (set) withPin(Cfg.OWNER, () -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -1029,7 +1032,7 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         if (clock != null && c.get(Calendar.SECOND) % 10 == 0) clock.invalidate();
         if (m != lastMinute) {
             lastMinute = m;
-            if (saver != null) saver.invalidate();
+            saverMinute();
             if (needsRebuild() && overlay.getChildCount() == 0 && saver == null) { build(); return; }
             Ha a = ha(); if (a != EMPTY) a.refreshExtras();
         }
@@ -1609,19 +1612,34 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
     }
 
     // =================================================================================== screensaver + splash
-    private void showSaver() {
+    private static boolean night() { int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return hr >= 22 || hr < 6; }
+    private void showSaver() { showSaver(Standby.active(this) && !night()); }
+    /** the own file stays until it is night or its time is up; then the dim clock (and back in the morning if it plays non-stop) */
+    private void saverMinute() {
+        if (saver == null) return;
+        int max = Standby.minutes(this);
+        if (saver instanceof Standby.V) {
+            Standby.V v = (Standby.V) saver;
+            if (!preview && (night() || (max > 0 && android.os.SystemClock.elapsedRealtime() - v.since > max * 60_000L))) toClock(); else v.minute();
+        } else if (max == 0 && Standby.active(this) && !night() && !standbyFailed) { root.removeView(saver); saver = null; showSaver(true); }
+        else saver.invalidate();
+    }
+    private boolean preview, standbyFailed;
+    private void toClock() { if (saver == null) return; root.removeView(saver); saver = null; showSaver(false); }
+    private void showSaver(boolean file) {
         closeSheet();
-        Saver s = new Saver(this);
+        if (!file) preview = false;
+        View s = file ? new Standby.V(this, () -> { standbyFailed = true; toClock(); }) : new Saver(this);
+        if (file) standbyFailed = false;
         saver = s;
         root.addView(s, new FrameLayout.LayoutParams(-1, -1));
         s.setAlpha(0f); s.animate().alpha(1f).setDuration(600).start();
-        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        brightness(hr >= 22 || hr < 6 ? 0.03f : 0.18f);
+        brightness(file ? -1f : night() ? 0.03f : 0.18f);
         if (page != HOME) showPage(HOME);
     }
     private void hideSaver() {
         if (saver == null) return;
-        root.removeView(saver); saver = null; brightness(-1f);
+        root.removeView(saver); saver = null; preview = false; brightness(-1f);
         lastTouch = System.currentTimeMillis();
     }
     private void brightness(float b) { WindowManager.LayoutParams lp = getWindow().getAttributes(); lp.screenBrightness = b; getWindow().setAttributes(lp); }

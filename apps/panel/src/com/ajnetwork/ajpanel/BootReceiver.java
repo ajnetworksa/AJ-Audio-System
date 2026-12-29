@@ -27,6 +27,23 @@ public class BootReceiver extends BroadcastReceiver {
         // offer AJ Panel as home screen / AJ-only mode (tools\\panel_debloat, panel_aj_only): only the app can switch its own HomeAlias on
         if (a.endsWith(".HOME_ON")) { AjOnly.homeAlias(c, i.getBooleanExtra("on", true)); return; }
         if (a.endsWith(".AJ_ONLY")) { AjOnly.set(c, i.getBooleanExtra("on", true)); PanelService.start(c); return; }
+        // standby file pushed by tools\\panel_standby.bat into our own folder; --ez clear true = clock again. Answer = result data
+        if (a.endsWith(".STANDBY")) {
+            if (i.getBooleanExtra("clear", false)) { Standby.clear(c); if (isOrderedBroadcast()) setResultData("clock"); return; }
+            if (i.hasExtra("minutes")) Standby.minutes(c, i.getIntExtra("minutes", 30));
+            if (i.hasExtra("small_clock")) Standby.clock(c, i.getBooleanExtra("small_clock", true));
+            String n = i.getStringExtra("file"); if (n == null) return;
+            java.io.File in = new java.io.File(c.getExternalFilesDir(null), new java.io.File(n).getName());
+            final PendingResult pr = goAsync(); final boolean ord = isOrderedBroadcast();
+            new Thread(() -> {
+                String err; try { err = Standby.set(c, new java.io.FileInputStream(in), in.getName()); } catch (Exception e) { err = e.getMessage(); }
+                in.delete();
+                if (err != null) Log.i("standby: " + err);
+                if (ord) pr.setResultData(err == null ? "saved" : "error: " + err);
+                pr.finish();
+            }).start();
+            return;
+        }
         if (a.endsWith(".RELEASE_OWNER")) { Log.i("device owner released: " + AdminReceiver.release(c)); return; }
         if (a.endsWith(".STOP")) { c.stopService(new Intent(c, PanelService.class)); Log.i("stopped by broadcast"); return; }
         if (a.endsWith(".LOGIN")) {

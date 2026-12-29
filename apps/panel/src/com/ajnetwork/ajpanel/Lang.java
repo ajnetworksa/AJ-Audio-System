@@ -373,6 +373,17 @@ public final class Lang {
         r("Shared", "مشتركة");
         r("Mine", "خاصة بي");
         r("songs", "أغنية");
+        r("Standby screen: the clock, or your own picture, GIF or video. Nothing chosen = only the clock.", "شاشة الاستعداد: الساعة، أو صورة أو GIF أو فيديو من اختيارك. بدون اختيار = الساعة فقط.");
+        r("Now", "الآن");
+        r("Clock", "الساعة");
+        r("Choose a file", "اختيار ملف");
+        r("Change the file", "تغيير الملف");
+        r("Preview", "معاينة");
+        r("Remove – show only the clock", "إزالة – عرض الساعة فقط");
+        r("Small clock in the corner", "ساعة صغيرة في الزاوية");
+        r("Play for (minutes, 0 = non-stop), then the clock", "مدة العرض (بالدقائق، 0 = بدون توقف) ثم الساعة");
+        r("Always silent. From 22:00 to 06:00 the dim clock is shown.", "دائماً بدون صوت. من 22:00 إلى 06:00 تظهر الساعة الخافتة.");
+        r("Copying…", "جارٍ النسخ…");
         r("Back", "رجوع");
         r("Date & time", "التاريخ والوقت");
         r("All Android settings", "كل إعدادات أندرويد");
