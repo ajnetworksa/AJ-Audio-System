@@ -62,6 +62,8 @@ Newest entries on top. Decisions are `D-###`.
 ## Log
 
 ### 2026-12-29
+- **AJ Panel 0.21.0 – pairing button** (C19) and router buttons only with router firmware; `tools\zigbee_z2m.bat` readies a panel radio for Zigbee2MQTT (first
+  use: 192.168.8.20, HOST_FATAL_ERROR). Tool tested against a simulated radio; button not yet on a real panel.
 - **AJ Panel 0.20.0 – standby screen with an own picture / GIF / video (D-032)**, clock stays the default; `tools\panel_standby.bat`. First use: SHAHIL
   resort (logo animation + 3D flyover made from the site plan, 4 panel sizes). Compiles; **not yet seen on a real panel** (check video + music together on a 1 GB P8).
 - **AJ Panel 0.19.0 – AJ-only mode (D-031)** + `tools\panel_aj_only.bat`: home screen fixed, Android swipe-down replaced by ours, stock apps hidden, Settings → Panel.

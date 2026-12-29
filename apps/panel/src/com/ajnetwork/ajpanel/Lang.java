@@ -384,6 +384,13 @@ public final class Lang {
         r("Play for (minutes, 0 = non-stop), then the clock", "مدة العرض (بالدقائق، 0 = بدون توقف) ثم الساعة");
         r("Always silent. From 22:00 to 06:00 the dim clock is shown.", "دائماً بدون صوت. من 22:00 إلى 06:00 تظهر الساعة الخافتة.");
         r("Copying…", "جارٍ النسخ…");
+        r("Pair a new device", "إقران جهاز جديد");
+        r("Stop pairing", "إيقاف الإقران");
+        r("Pairing is open – put the new device in pairing mode, close to this panel.", "الإقران مفتوح – ضع الجهاز الجديد في وضع الإقران بالقرب من هذه اللوحة.");
+        r("Zigbee2MQTT is not running.", "Zigbee2MQTT لا يعمل.");
+        r("Other Zigbee2MQTT", "شبكة Zigbee2MQTT أخرى");
+        r("Choose this panel's Zigbee2MQTT", "اختر Zigbee2MQTT الخاص بهذه اللوحة");
+        r("Which Zigbee2MQTT uses this panel's radio?", "أي Zigbee2MQTT يستخدم راديو هذه اللوحة؟");
         r("Back", "رجوع");
         r("Date & time", "التاريخ والوقت");
         r("All Android settings", "كل إعدادات أندرويد");

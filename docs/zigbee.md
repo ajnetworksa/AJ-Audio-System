@@ -163,6 +163,18 @@ module, and `-flash` only after the owner accepts that risk.
   7.5.2 flashed in one go (214 kB, 44 s) → **EZSP v13, EmberZNet 7.5.2.0**, IEEE unchanged, bootloader kept. Ready for
   Zigbee2MQTT: `serial: {port: tcp://192.168.8.156:6638, adapter: ember, baudrate: 115200, rtscts: false}`.
 
+### Zigbee2MQTT on a panel radio – one command (2026-12-29)
+`tools\zigbee_z2m.bat -panel <ip> [-ha <address of Zigbee2MQTT>]` (stop the add-on first): asks the radio itself (ASH reset + EZSP version, no Python,
+writes nothing into the radio), finds the right flow control, sets the bridge (on, 115200, flow, allowed address) and prints the `serial:` lines.
+Also says when the radio sits in its bootloader (flash not finished), has router firmware, or has the old EZSP v7. `Failed to start EZSP layer
+with status=HOST_FATAL_ERROR` = the port is reachable but the radio gave no valid answer: wrong flow control (7.5.2 "sw" image = `none`), bridge
+allows another address only, or radio in the bootloader.
+
+### Pairing mode from the panel (AJ Panel 0.21.0, INTEGRATION C19)
+Settings → Zigbee radio (installer PIN) → **Pair a new device**: turns on the "Permit join" switch of the Zigbee2MQTT that uses this panel's radio
+(254 s, countdown, Stop, new devices are listed). One Zigbee2MQTT = automatic; several = the installer picks once, or AJ Netweb Zigbee tells it.
+"Leave network" / "Search" are shown only with router firmware – a coordinator has its own network and joins nobody.
+
 ### Router or coordinator – from the panel / Installer (AJ Panel 0.17.1)
 - **S10A test 2026-12-16:** Z3 router firmware (Sengled G4 build, `z3-router-7.5.2-115200-sw`) runs on the TYZS13: `version` → `stack ver. [7.5.2.0]`.
 - A radio with the **Z3 router firmware** joins any coordinator that has Permit join open (searches every 10 s while not joined)

@@ -433,15 +433,69 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
     }
 
     // ------------------------------------------------------------------ Zigbee radio (installer only, 0.17.1)
+    // ---------------- pairing mode of the Zigbee2MQTT this panel's radio belongs to (0.21.0, C19)
+    private static long pairUntil; private static java.util.List<String> pairBefore = new java.util.ArrayList<>();
+    private Runnable pairTick;
+    private static java.util.Set<String> myIps() {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        try { for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) for (java.net.InetAddress a : java.util.Collections.list(n.getInetAddresses())) if (a instanceof java.net.Inet4Address && !a.isLoopbackAddress()) s.add(a.getHostAddress()); } catch (Exception ignored) { }
+        return s;
+    }
+    private void buildPairing(LinearLayout box) {
+        box.removeAllViews();
+        DashHub hub = hub(); Ha ha = hub == null ? null : hub.ha;
+        if (ha == null || !ha.connected) { small(box, Lang.tr("Pairing from the panel needs Home Assistant (Settings → Sign in).")); return; }
+        java.util.Map<String, String> all = ZigbeePair.switches(ha.states);
+        if (all.isEmpty()) { small(box, Lang.tr("No Zigbee2MQTT found in Home Assistant yet (its \"Permit join\" switch is missing).")); return; }
+        String ent = ZigbeePair.pick(ha.states, cfg.prefs().getString("zigbee_pair_entity", ""), myIps());
+        Runnable choose = () -> {
+            String[] ids = all.keySet().toArray(new String[0]), names = new String[ids.length];
+            for (int i = 0; i < ids.length; i++) names[i] = all.get(ids[i]) + "\n" + ids[i];
+            new android.app.AlertDialog.Builder(this).setTitle(Lang.tr("Which Zigbee2MQTT uses this panel's radio?"))
+                    .setItems(names, (d, w) -> { cfg.edit().putString("zigbee_pair_entity", ids[w]).apply(); buildPairing(box); }).show();
+        };
+        if (ent.isEmpty()) { primary(box, Lang.tr("Choose this panel's Zigbee2MQTT")).setOnClickListener(v -> choose.run()); return; }
+        Button b = primary(box, "");
+        TextView info = small(box, "");
+        if (all.size() > 1) plain(box, Lang.tr("Other Zigbee2MQTT") + ":  " + all.get(ent) + "   ›").setOnClickListener(v -> choose.run());
+        b.setOnClickListener(v -> {
+            boolean start = !"on".equals(ha.stateOf(ent));
+            b.setEnabled(false);
+            if (start) pairBefore = ZigbeePair.ids(ha.devices);
+            ha.call("switch", start ? "turn_on" : "turn_off", ent, null, (ok, r, err) -> runOnUiThread(() -> {
+                b.setEnabled(true);
+                Log.i("zigbee pairing " + (start ? "on" : "off") + " " + ent + (ok ? "" : " failed: " + err));
+                if (!ok) { Toast.makeText(this, String.valueOf(err), Toast.LENGTH_LONG).show(); return; }
+                pairUntil = start ? System.currentTimeMillis() + ZigbeePair.SECONDS * 1000L : 0;
+            }));
+        });
+        if (pairTick != null) box.removeCallbacks(pairTick);
+        pairTick = new Runnable() { public void run() {
+            if (section != ZIGBEE || isFinishing() || !b.isAttachedToWindow()) return;
+            String st = ha.stateOf(ent); long left = (pairUntil - System.currentTimeMillis()) / 1000;
+            boolean on = "on".equals(st);
+            b.setText(on ? Lang.tr("Stop pairing") + (left > 0 ? String.format(java.util.Locale.US, "  (%d:%02d)", left / 60, left % 60) : "") : Lang.tr("Pair a new device"));
+            StringBuilder t = new StringBuilder(!on && "unavailable".equals(st) ? Lang.tr("Zigbee2MQTT is not running.") : on ? Lang.tr("Pairing is open – put the new device in pairing mode, close to this panel.") : "");
+            if (pairUntil > 0 && left > -120) for (String n : ZigbeePair.joined(ha.devices, pairBefore)) t.append(t.length() > 0 ? "\n" : "").append("✓ ").append(n);
+            info.setText(t);
+            b.postDelayed(this, 1000);
+        } };
+        b.post(pairTick);
+    }
+
     private void buildZigbee() {
         LinearLayout c = card("The panel's own Zigbee radio. Coordinator = Home Assistant / Zigbee2MQTT uses it through this panel. "
                 + "Router = it extends another coordinator's network on its own (docs/zigbee.md).");
         TextView role = info(c, "Radio"), net = info(c, "Network");
+        // "leave" / "search" are commands of the ROUTER firmware only – a coordinator makes its own network and joins nobody (0.21.0)
+        LinearLayout pair = new LinearLayout(this), router = new LinearLayout(this);
+        pair.setOrientation(LinearLayout.VERTICAL); router.setOrientation(LinearLayout.VERTICAL); router.setVisibility(View.GONE);
         Runnable check = () -> {
             role.setText("checking…"); net.setText("");
             new Thread(() -> {
                 String[] r = ZigbeeBridge.role();
                 runOnUiThread(() -> {
+                    router.setVisibility("router".equals(r[0]) ? View.VISIBLE : View.GONE);
                     switch (r[0]) {
                         case "router": role.setText("Router"); net.setText(r[1]); break;
                         case "coordinator": role.setText("Coordinator – " + r[1]); net.setText("managed by Home Assistant / Zigbee2MQTT"); break;
@@ -453,7 +507,9 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         };
         Button refresh = plain(c, "Check again");
         refresh.setOnClickListener(v -> check.run());
-        Button leave = plain(c, "Leave network – join a new coordinator");
+        c.addView(pair, wrap()); c.addView(router, wrap());
+        buildPairing(pair);
+        Button leave = plain(router, "Leave network – join a new coordinator");
         leave.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
                 .setTitle("Leave the Zigbee network?")
                 .setMessage("Router only. The radio leaves its network and joins the next coordinator that has 'Permit join' open – open it only on the right one.")
@@ -462,7 +518,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
                     String a = ZigbeeBridge.routerCmd("network leave", 2500);
                     runOnUiThread(() -> { Toast.makeText(this, a.isEmpty() ? "Sent" : a, Toast.LENGTH_LONG).show(); check.run(); });
                 }, "zb-leave").start()).show());
-        Button steer = plain(c, "Search for an open network now");
+        Button steer = plain(router, "Search for an open network now");
         steer.setOnClickListener(v -> new Thread(() -> {
             String a = ZigbeeBridge.routerCmd("network steer", 2500);
             runOnUiThread(() -> { Toast.makeText(this, a.isEmpty() ? "Searching…" : a, Toast.LENGTH_LONG).show(); check.run(); });

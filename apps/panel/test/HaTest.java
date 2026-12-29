@@ -404,6 +404,18 @@ public class HaTest {
         check(Site.canJoin(hall, site.room("ma_ajpanel_3")), "panel + panel as before");
         check(Site.validSpeakerId("") && Site.validSpeakerId("up_a4c138d4a6b0") && !Site.validSpeakerId("a b") && !Site.validSpeakerId("x\ny"), "speaker id check");
 
+        // 0.21: which "Permit join" switch belongs to this panel (C19)
+        Map<String, JSONObject> zs = new HashMap<>();
+        zs.put("switch.kitchen", new JSONObject()); zs.put("switch.zigbee2mqtt_bridge_permit_join", new JSONObject("{\"attributes\":{\"friendly_name\":\"Zigbee2MQTT Bridge Permit join\"}}"));
+        List<String> ips = Arrays.asList("192.168.8.20");
+        check(ZigbeePair.pick(zs, "", ips).equals("switch.zigbee2mqtt_bridge_permit_join"), "pairing: only one Zigbee2MQTT = that one");
+        zs.put("switch.zigbee2mqtt_bridge_permit_join_2", new JSONObject());
+        check(ZigbeePair.pick(zs, "", ips).isEmpty(), "pairing: two Zigbee2MQTT = ask, never guess");
+        check(ZigbeePair.pick(zs, "switch.zigbee2mqtt_bridge_permit_join_2", ips).endsWith("_2"), "pairing: the installer's choice");
+        zs.put("sensor.ajnetweb_zigbee", new JSONObject("{\"attributes\":{\"networks\":[{\"panel\":\"192.168.8.21\",\"pairing_entity\":\"switch.zigbee2mqtt_bridge_permit_join\"},{\"panel\":\"192.168.8.20\",\"pairing_entity\":\"switch.zigbee2mqtt_bridge_permit_join_2\"}]}}"));
+        check(ZigbeePair.pick(zs, "", ips).endsWith("_2"), "pairing: AJ Netweb Zigbee tells which one by the panel's address");
+        check(ZigbeePair.joined(new JSONArray("[{\"id\":\"a\",\"name\":\"Old\"},{\"id\":\"b\",\"name\":\"Door sensor\",\"name_by_user\":null}]"), Arrays.asList("a")).toString().equals("[Door sensor]"), "pairing: shows the new device");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
