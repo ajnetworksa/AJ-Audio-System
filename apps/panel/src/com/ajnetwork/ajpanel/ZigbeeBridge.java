@@ -42,6 +42,21 @@ public class ZigbeeBridge {
     public String sig() { return sig(tty, port, allow, baud, rtscts); }
     static String sig(String tty, int port, String allow, int baud, boolean rtscts) { return tty + port + allow + "|" + baud + (rtscts ? "r" : "n"); }
 
+    /** 0.22.0: the panel confirms the radio's messages itself, so a slow network no longer stops Zigbee2MQTT ({@link AshRelay}) */
+    static volatile boolean relayOn = true;
+    private volatile AshRelay relay;
+    private AshRelay newRelay(final Socket s) throws java.io.IOException {
+        final OutputStream host = s.getOutputStream();
+        return new AshRelay(new AshRelay.Out() {
+            public void radio(byte[] b) throws java.io.IOException { synchronized (ZigbeeBridge.this.out) { out.write(b); out.flush(); } }
+            public void host(byte[] b) throws java.io.IOException { host.write(b); }
+            public void log(String m) { Log.i("zigbee bridge: " + m); }
+        });
+    }
+    static String link() { ZigbeeBridge z = current; AshRelay r = z == null ? null : z.relay; return r == null || z.cur == null ? "" : r.stats(); }
+    /** the radio waits only parts of a second: screen, video and music must not hold these threads back */
+    private static void first() { try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY); } catch (Exception ignored) { } }
+
     /** the running bridge (for the installer's Zigbee page and /api/zigbee) */
     static volatile ZigbeeBridge current;
 
@@ -91,6 +106,7 @@ public class ZigbeeBridge {
                 closeQuiet(cur);      // one client only – the newest wins
                 s.setTcpNoDelay(true);
                 s.setKeepAlive(true);
+                relay = relayOn ? newRelay(s) : null;
                 cur = s;
                 sessRx = 0; sessTx = 0; firstRx.setLength(0); firstTx.setLength(0);
                 client = from;
@@ -104,6 +120,7 @@ public class ZigbeeBridge {
     }
 
     private void radioToClient() {
+        first();
         byte[] b = new byte[512];
         try {
             int n;
@@ -112,8 +129,9 @@ public class ZigbeeBridge {
                 if (capturing) capture.append(new String(b, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1));
                 Socket s = cur;
                 if (s == null) continue;      // nobody listening: drop (ASH resends)
+                AshRelay r = relay;
                 try {
-                    s.getOutputStream().write(b, 0, n);
+                    if (r != null) r.fromRadio(b, n); else s.getOutputStream().write(b, 0, n);
                     rx += n; sessRx += n; hex(firstRx, b, n);
                 } catch (Exception e) {
                     if (s == cur) dropped(s, e);
@@ -125,13 +143,14 @@ public class ZigbeeBridge {
     }
 
     private void clientToRadio(Socket s) {
+        first();
+        AshRelay r = relay;
         byte[] b = new byte[512];
         try {
             InputStream i = s.getInputStream();
             int n;
             while (run && (n = i.read(b)) >= 0) {
-                out.write(b, 0, n);
-                out.flush();
+                if (r != null) r.fromHost(b, n); else { out.write(b, 0, n); out.flush(); }
                 tx += n; sessTx += n; hex(firstTx, b, n);
             }
             if (s == cur) dropped(s, null);
@@ -188,6 +207,7 @@ public class ZigbeeBridge {
     }
 
     private void dropped(Socket s, Exception e) {
+        AshRelay rl = relay; if (cur == s && rl != null && rl.messages > 0) Log.i("zigbee bridge: " + (rl.active() ? "" : "before: ") + rl.messages + " messages, " + rl.repeats + " repeated by the radio, " + rl.bad + " damaged, slowest answer " + rl.maxLag + " ms");
         if (cur == s) Log.i("zigbee bridge: session ended – HA->radio " + sessTx + " B (" + firstTx + "…), radio->HA " + sessRx + " B (" + firstRx + "…)");
         closeQuiet(s);
         if (cur == s) { cur = null; client = ""; }

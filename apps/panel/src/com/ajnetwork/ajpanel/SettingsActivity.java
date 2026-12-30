@@ -498,7 +498,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
                     router.setVisibility("router".equals(r[0]) ? View.VISIBLE : View.GONE);
                     switch (r[0]) {
                         case "router": role.setText("Router"); net.setText(r[1]); break;
-                        case "coordinator": role.setText("Coordinator – " + r[1]); net.setText("managed by Home Assistant / Zigbee2MQTT"); break;
+                        case "coordinator": role.setText("Coordinator – " + r[1]); net.setText("managed by Home Assistant / Zigbee2MQTT\n" + ZigbeeBridge.link()); break;
                         case "off": role.setText("Bridge off"); net.setText(r[1]); break;
                         default: role.setText("Coordinator firmware"); net.setText(r[1]);
                     }

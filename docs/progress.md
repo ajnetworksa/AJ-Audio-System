@@ -61,6 +61,9 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-30
+- **AJ Panel 0.22.0 – Zigbee radio no longer depends on network timing (BUG-054, FIX-052).** P8 at .20 runs Zigbee2MQTT (HA at .3) with 7 devices; stopped twice. Next: watch `zigbee_link` for a week.
+
 ### 2026-12-29
 - **AJ Panel 0.21.0 – pairing button** (C19) and router buttons only with router firmware; `tools\zigbee_z2m.bat` readies a panel radio for Zigbee2MQTT (first
   use: 192.168.8.20, HOST_FATAL_ERROR). Tool tested against a simulated radio; button not yet on a real panel.

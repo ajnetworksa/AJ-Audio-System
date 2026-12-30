@@ -309,3 +309,10 @@ Files, Calculator, Clock, Launcher …); every other app with a launcher icon sh
 
 ## FIX-051
 **BUG-053** – `MainActivity.openSettings()` goes through the dashboard's PIN. Verify: Music → Settings asks for the PIN.
+
+## FIX-052
+**BUG-054** – `AshRelay`: per connection, after the radio's reset answer (RSTACK) the panel confirms each good message itself, passes it on (at most 4 unanswered, the
+rest queues), drops repeats and puts its own confirmation number into the commands. Flashing, bootloader and router commands pass through untouched. Bridge threads run
+at high priority. `/api/info` `zigbee_link` + Settings → Zigbee radio + log: messages, repeats (panel / serial too slow), slowest answer (network).
+Checked with zigbee-herdsman 11.3.0 against a simulated radio, 5 s freeze every 17 s: before = the same error after 17 s; now 100 s without a repeat, nothing lost.
+Verify on the panel: `zigbee_link` shows 0 (or few) repeated after a day. Limit: a pause longer than ~10 s, Wi-Fi loss or a panel restart still ends the session → keep the add-on's Watchdog on.

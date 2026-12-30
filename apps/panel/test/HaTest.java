@@ -416,6 +416,21 @@ public class HaTest {
         check(ZigbeePair.pick(zs, "", ips).endsWith("_2"), "pairing: AJ Netweb Zigbee tells which one by the panel's address");
         check(ZigbeePair.joined(new JSONArray("[{\"id\":\"a\",\"name\":\"Old\"},{\"id\":\"b\",\"name\":\"Door sensor\",\"name_by_user\":null}]"), Arrays.asList("a")).toString().equals("[Door sensor]"), "pairing: shows the new device");
 
+        // 0.22: the panel confirms the radio's messages itself (BUG-054)
+        final java.io.ByteArrayOutputStream toRadio = new java.io.ByteArrayOutputStream(), toHost = new java.io.ByteArrayOutputStream();
+        AshRelay ar = new AshRelay(new AshRelay.Out() { public void radio(byte[] b) { toRadio.write(b, 0, b.length); } public void host(byte[] b) { toHost.write(b, 0, b.length); } public void log(String s) { } });
+        byte[] txt = "Gecko Bootloader v1.8 menu > 123 and more".getBytes("US-ASCII"); ar.fromRadio(txt, txt.length); ar.fromHost(txt, txt.length);
+        check(Arrays.equals(txt, toHost.toByteArray()) && Arrays.equals(txt, toRadio.toByteArray()), "zigbee relay: bootloader / flashing passes through untouched");
+        toHost.reset(); byte[] rst = {0x1a, (byte) 0xc1, 0x02, 0x0b, 0x0a, 0x52, 0x7e};   // as sent by the real P8 radio
+        ar.fromRadio(rst, rst.length);
+        check(ar.active() && Arrays.equals(rst, toHost.toByteArray()), "zigbee relay: on after the radio's reset answer");
+        toHost.reset(); toRadio.reset(); byte[] d0 = AshRelay.encode(new int[]{0x00, 0x7E, 0x11, 5}, 4); ar.fromRadio(d0, d0.length);
+        check(Arrays.equals(AshRelay.encode(new int[]{0x81}, 1), toRadio.toByteArray()) && Arrays.equals(d0, toHost.toByteArray()), "zigbee relay: confirmed at once and passed on");
+        byte[] rep = AshRelay.encode(new int[]{0x08, 0x7E, 0x11, 5}, 4); toHost.reset(); ar.fromRadio(rep, rep.length);
+        check(ar.repeats == 1 && Arrays.equals(AshRelay.encode(new int[]{0x80}, 1), toHost.toByteArray()), "zigbee relay: a repeated message is not passed on twice");
+        toRadio.reset(); byte[] cmd = AshRelay.encode(new int[]{0x00, 1, 2, 3}, 4); ar.fromHost(cmd, cmd.length);
+        check(Arrays.equals(AshRelay.encode(new int[]{0x01, 1, 2, 3}, 4), toRadio.toByteArray()), "zigbee relay: commands carry the panel's confirmation number");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
