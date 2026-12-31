@@ -509,7 +509,10 @@ public class PanelService extends Service implements SnapProcess.Listener {
         String have = zigbee == null ? "" : zigbee.sig();
         if (want.equals(have)) return;
         if (zigbee != null) { zigbee.stop(); zigbee = null; Log.i("zigbee bridge stopped"); }
-        if (!want.isEmpty()) { ZigbeeBridge.nativeDir = getApplicationInfo().nativeLibraryDir; zigbee = new ZigbeeBridge(cfg.zigbeeTty(), cfg.zigbeePort(), cfg.zigbeeAllow(), cfg.zigbeeBaud(), cfg.zigbeeRtsCts()); zigbee.start(); }
+        if (!want.isEmpty()) { ZigbeeBridge.nativeDir = getApplicationInfo().nativeLibraryDir;
+            ZigbeeBridge.remembered(cfg.prefs().getString("zigbee_role", ""), cfg.prefs().getString("zigbee_ezsp", ""));
+            ZigbeeBridge.save = (r, e) -> cfg.edit().putString("zigbee_role", r).putString("zigbee_ezsp", e).apply();
+            zigbee = new ZigbeeBridge(cfg.zigbeeTty(), cfg.zigbeePort(), cfg.zigbeeAllow(), cfg.zigbeeBaud(), cfg.zigbeeRtsCts()); zigbee.start(); }
     }
 
     @Override public void onDestroy() {

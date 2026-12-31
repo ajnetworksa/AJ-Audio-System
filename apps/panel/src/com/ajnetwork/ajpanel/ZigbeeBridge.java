@@ -31,6 +31,7 @@ public class ZigbeeBridge {
     private volatile boolean run;
     private ServerSocket server;
     private volatile Socket cur;
+    private final Object clients = new Object();   // guards cur + relay (they change together)
     private FileInputStream in;
     private FileOutputStream out;
 
@@ -51,11 +52,34 @@ public class ZigbeeBridge {
             public void radio(byte[] b) throws java.io.IOException { synchronized (ZigbeeBridge.this.out) { out.write(b); out.flush(); } }
             public void host(byte[] b) throws java.io.IOException { host.write(b); }
             public void log(String m) { Log.i("zigbee bridge: " + m); }
+            public void firmware(String ezsp) { known("coordinator", ezsp); }
         });
     }
     static String link() { ZigbeeBridge z = current; AshRelay r = z == null ? null : z.relay; return r == null || z.cur == null ? "" : r.stats(); }
     /** the radio waits only parts of a second: screen, video and music must not hold these threads back */
     private static void first() { try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY); } catch (Exception ignored) { } }
+
+    // what the radio is, for /api/info (C1): kept between starts, so asking never disturbs a radio in use
+    private static volatile String role = "", ezsp = "";
+    static volatile java.util.function.BiConsumer<String, String> save;
+    static void remembered(String r, String e) { role = r; ezsp = e; }
+    /** ezsp "" = keep the version we know */
+    private static void known(String r, String e) {
+        String v = r.equals("router") ? "" : e.isEmpty() ? ezsp : e;
+        if (r.equals(role) && v.equals(ezsp)) return;
+        role = r; ezsp = v;
+        Log.i("zigbee radio: " + r + (v.isEmpty() ? "" : ", EZSP " + v));
+        java.util.function.BiConsumer<String, String> s = save; if (s != null) s.accept(r, v);
+    }
+    /** coordinator | router | "" (bridge off or not known yet) */
+    static String knownRole() { return current == null ? "" : role; }
+    /** EZSP protocol version of a coordinator, "" = not known */
+    static String knownEzsp() { return current == null ? "" : ezsp; }
+    /** nobody uses the radio 20 s after the start: ask once whether it runs the router firmware */
+    private void probe() {
+        try { Thread.sleep(20_000); } catch (InterruptedException e) { return; }
+        if (run && current == this && cur == null && rtscts) role();
+    }
 
     /** the running bridge (for the installer's Zigbee page and /api/zigbee) */
     static volatile ZigbeeBridge current;
@@ -63,6 +87,7 @@ public class ZigbeeBridge {
     public void start() {
         run = true; current = this;
         new Thread(this::serve, "zb-bridge").start();
+        Thread p = new Thread(this::probe, "zb-probe"); p.setDaemon(true); p.start();
     }
 
     public void stop() {
@@ -103,16 +128,18 @@ public class ZigbeeBridge {
                     closeQuiet(s);
                     continue;
                 }
-                closeQuiet(cur);      // one client only – the newest wins
                 s.setTcpNoDelay(true);
                 s.setKeepAlive(true);
-                relay = relayOn ? newRelay(s) : null;
-                cur = s;
+                // one client only – the newest wins. Each connection has its own relay: nothing of the old one reaches the new one
+                Socket old;
+                synchronized (clients) { old = cur; relay = relayOn ? newRelay(s) : null; cur = s; }
+                closeQuiet(old);
                 sessRx = 0; sessTx = 0; firstRx.setLength(0); firstTx.setLength(0);
                 client = from;
                 status = "connected to " + from;
                 Log.i("zigbee bridge: " + status);
-                new Thread(() -> clientToRadio(s), "zb-client").start();
+                AshRelay mine = relay;
+                new Thread(() -> clientToRadio(s, mine), "zb-client").start();
             }
         } catch (Exception e) {
             if (run) { status = "error: " + e.getMessage(); Log.i("zigbee bridge: " + status); }
@@ -127,9 +154,9 @@ public class ZigbeeBridge {
             while (run && (n = in.read(b)) >= 0) {
                 if (n == 0) continue;
                 if (capturing) capture.append(new String(b, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1));
-                Socket s = cur;
+                Socket s; AshRelay r;
+                synchronized (clients) { s = cur; r = relay; }
                 if (s == null) continue;      // nobody listening: drop (ASH resends)
-                AshRelay r = relay;
                 try {
                     if (r != null) r.fromRadio(b, n); else s.getOutputStream().write(b, 0, n);
                     rx += n; sessRx += n; hex(firstRx, b, n);
@@ -142,9 +169,8 @@ public class ZigbeeBridge {
         }
     }
 
-    private void clientToRadio(Socket s) {
+    private void clientToRadio(Socket s, AshRelay r) {
         first();
-        AshRelay r = relay;
         byte[] b = new byte[512];
         try {
             InputStream i = s.getInputStream();
@@ -193,6 +219,7 @@ public class ZigbeeBridge {
         if (z.cur != null) return new String[]{"coordinator", "used by " + client};
         String v = routerCmd("version", 1200);
         if (v.toLowerCase().contains("stack ver") || v.toLowerCase().contains("router")) {
+            known("router", "");
             String n = routerCmd("network status", 1500);
             return new String[]{"router", (v.split("\n")[0] + "\n" + n).trim()};
         }
@@ -210,7 +237,8 @@ public class ZigbeeBridge {
         AshRelay rl = relay; if (cur == s && rl != null && rl.messages > 0) Log.i("zigbee bridge: " + (rl.active() ? "" : "before: ") + rl.messages + " messages, " + rl.repeats + " repeated by the radio, " + rl.bad + " damaged, slowest answer " + rl.maxLag + " ms");
         if (cur == s) Log.i("zigbee bridge: session ended – HA->radio " + sessTx + " B (" + firstTx + "…), radio->HA " + sessRx + " B (" + firstRx + "…)");
         closeQuiet(s);
-        if (cur == s) { cur = null; client = ""; }
+        // the client may already be back on a new connection (Wi-Fi drop): then this is old news
+        synchronized (clients) { if (cur != s) return; cur = null; client = ""; }
         if (run) {
             status = "waiting for Home Assistant on port " + port + " (last client left" + (e == null ? "" : ": " + e.getMessage()) + ")";
             Log.i("zigbee bridge: " + status);

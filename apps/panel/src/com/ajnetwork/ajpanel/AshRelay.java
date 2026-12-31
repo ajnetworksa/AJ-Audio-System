@@ -13,7 +13,9 @@ import java.io.IOException;
  * command line pass through untouched. No Android classes here (JVM test).
  */
 final class AshRelay {
-    interface Out { void radio(byte[] b) throws IOException; void host(byte[] b) throws IOException; void log(String s); }
+    interface Out { void radio(byte[] b) throws IOException; void host(byte[] b) throws IOException; void log(String s);
+        /** coordinator firmware answered; ezsp = its protocol version ("13"), "" = reset seen, version not yet */
+        default void firmware(String ezsp) { } }
     private static final int FLAG = 0x7E, ESC = 0x7D, XON = 0x11, XOFF = 0x13, SUB = 0x18, CANCEL = 0x1A, MAX = 400;
 
     private final Out out;
@@ -47,7 +49,7 @@ final class AshRelay {
                 byte[] raw = rb.toByteArray(); rb.reset();
                 int[] f = decode(raw);
                 if (!on) {
-                    if (f != null && f[0] == 0xC1) { flush(pass); synchronized (hl) { queue.clear(); open = 0; radioAck = 0; java.util.Arrays.fill(sent, 0); } synchronized (lock) { next = 0; hb.reset(); pause = false; on = true; } }
+                    if (f != null && f[0] == 0xC1) { flush(pass); synchronized (hl) { queue.clear(); open = 0; radioAck = 0; java.util.Arrays.fill(sent, 0); } synchronized (lock) { next = 0; hb.reset(); pause = false; on = true; } versionNext = true; out.firmware(""); }
                 } else frame(f, raw);
             } else if (rb.size() > MAX) {
                 if (on) { on = false; out.log("radio sends something else than messages – passing through"); out.host(rb.toByteArray()); }
@@ -69,6 +71,7 @@ final class AshRelay {
                 boolean again = !fresh && (c & 0x08) == 0;        // a gap: ask for it again
                 out.radio(encode(new int[]{(again ? 0xA0 : 0x80) | next}, 1));
             }
+            if (fresh && versionNext) { versionNext = false; String v = ezsp(f); if (!v.isEmpty()) out.firmware(v); }
             synchronized (hl) {
                 radioAck = c & 7;
                 if (fresh) { messages++; queue.add(f); if (queue.size() > QUEUE) throw new IOException("Home Assistant does not take the messages any more"); }
@@ -78,7 +81,7 @@ final class AshRelay {
             }
         } else {
             if ((c & 0xC0) == 0x80) synchronized (hl) { radioAck = c & 7; }
-            if (c == 0xC1) { synchronized (hl) { queue.clear(); open = 0; radioAck = 0; } synchronized (lock) { next = 0; } }
+            if (c == 0xC1) { versionNext = true; synchronized (hl) { queue.clear(); open = 0; radioAck = 0; } synchronized (lock) { next = 0; } }
             if (c == 0xC2) { on = false; out.log("radio stopped with error code " + (f.length > 2 ? f[2] : -1) + " – " + messages + " messages, " + repeats + " repeated, slowest answer " + maxLag + " ms"); }
             out.host(raw);
         }
@@ -125,6 +128,15 @@ final class AshRelay {
         long ms = late / 1_000_000L;
         if (ms > maxLag) maxLag = ms;
         if (ms > 1500 && (lastWarn == 0 || now - lastWarn > 60_000_000_000L)) { lastWarn = now; out.log("slow network: Home Assistant answered after " + ms + " ms (the radio was not disturbed)"); }
+    }
+
+    private boolean versionNext;            // the first message after a reset answers the "version" command
+    /** EZSP protocol version from the answer to the version command: [seq, control, 0, version, stack type, stack lo, hi] ("" = something else) */
+    static String ezsp(int[] f) {
+        int[] d = new int[f.length - 1]; int r = 0x42;                                     // the data part is scrambled (UG101 §4.3)
+        for (int i = 0; i < d.length; i++) { d[i] = f[i + 1] ^ r; r = (r & 1) != 0 ? (r >> 1) ^ 0xB8 : r >> 1; }
+        int v = d.length == 7 && d[2] == 0 ? d[3] : d.length == 9 && d[3] == 0 && d[4] == 0 ? d[5] : -1;   // old / new (v8+) frame format
+        return v >= 4 && v < 64 ? String.valueOf(v) : "";
     }
 
     // ------------------------------------------------------------ ASH frame format
