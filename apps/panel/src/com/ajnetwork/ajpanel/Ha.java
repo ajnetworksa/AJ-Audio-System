@@ -3,6 +3,7 @@ package com.ajnetwork.ajpanel;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,7 +26,7 @@ public class Ha {
     public interface Reply { void done(boolean ok, Object result, String error); }
 
     /** what = STATUS (connected/lost), STATES (full refresh), STATE (one entity), REGISTRY (areas/devices/entities), DATA (dashboard config), EXTRA (weather/energy) */
-    public static final String STATUS = "status", STATES = "states", STATE = "state", REGISTRY = "registry", DATA = "data", EXTRA = "extra",
+    public static final String STATUS = "status", STATES = "states", STATE = "state", REGISTRY = "registry", STUDIO = "studio", DATA = "data", EXTRA = "extra",
             NOTES = "notes";
 
     private final String url, token;
@@ -63,6 +64,9 @@ public class Ha {
     public volatile boolean userAdmin;
     /** dashboard settings stored in HA: this panel's own and the site-wide ones (owner name, look, language) */
     public volatile JSONObject panelData, siteData;
+    /** options of the AJ Netweb dashboard (Studio): exclude_entities, hidden_areas, room_access … {} = none (O4) */
+    public volatile JSONObject studio = new JSONObject();
+    private volatile int studioSub = -1;
     public volatile boolean dataLoaded;
     /** hourly weather forecast of the main weather entity and energy use today (filled by {@link #refreshExtras}) */
     public volatile JSONArray forecast = new JSONArray();
@@ -242,6 +246,8 @@ public class Ha {
                 noteSub = send(new JSONObjectX().put("type", "persistent_notification/subscribe").o, null);
                 for (String ev : new String[]{"area_registry_updated", "device_registry_updated", "entity_registry_updated", "floor_registry_updated"})
                     regSubs.add(send(new JSONObjectX().put("type", "subscribe_events").put("event_type", ev).o, null));
+                studioSub = send(new JSONObjectX().put("type", "subscribe_events").put("event_type", "lovelace_updated").o, null);
+                loadStudio();
                 send(new JSONObjectX().put("type", "get_config").o, (ok, r, e) -> { if (ok && r instanceof JSONObject) config = (JSONObject) r; });
                 send(new JSONObjectX().put("type", "auth/current_user").o, (ok, r, e) -> {
                     if (!ok || !(r instanceof JSONObject)) return;
@@ -326,6 +332,7 @@ public class Ha {
                 else if (!adminOnly(k)) { JSONObject v = n.optJSONObject(k); if (v != null) notes.put(k, v); }
             }
             notify(NOTES, null);
+        } else if (id == studioSub) { loadStudio();
         } else if (regSubs.contains(id)) {
             // registries change in bursts (integration reload): fetch once, 3 s after the last change
             synchronized (this) {
@@ -333,6 +340,33 @@ public class Ha {
                 regRefresh = timer.schedule(this::loadRegistries, 3, TimeUnit.SECONDS);
             }
         }
+    }
+
+    /** the deployed AJ Netweb dashboard: a storage dashboard whose config is {"strategy": {"type": "custom:ajnetweb", …options}} */
+    private void loadStudio() {
+        send(new JSONObjectX().put("type", "lovelace/dashboards/list").o, (ok, r, e) -> {
+            if (!ok || !(r instanceof JSONArray)) return;                       // keep what we have
+            List<String> urls = new java.util.ArrayList<>();
+            for (int i = 0; i < ((JSONArray) r).length(); i++) {
+                JSONObject d = ((JSONArray) r).optJSONObject(i); if (d == null) continue;
+                String u = d.optString("url_path"); if (u.isEmpty()) continue;
+                if (u.startsWith("ajnetweb")) urls.add(0, u); else urls.add(u); // default name "ajnetweb-home", the installer may change it
+            }
+            nextStudio(urls, 0);
+        });
+    }
+    private void nextStudio(List<String> urls, int i) {
+        if (i >= urls.size()) { setStudio(new JSONObject()); return; }           // no AJ Netweb dashboard in this home
+        send(new JSONObjectX().put("type", "lovelace/config").put("url_path", urls.get(i)).o, (ok, r, e) -> {
+            JSONObject s = ok && r instanceof JSONObject ? ((JSONObject) r).optJSONObject("strategy") : null;
+            if (s != null && "custom:ajnetweb".equals(s.optString("type"))) setStudio(s); else nextStudio(urls, i + 1);
+        });
+    }
+    private void setStudio(JSONObject s) {
+        JSONObject n = new JSONObject();
+        try { for (String k : new String[]{"exclude_entities", "hidden_areas", "room_access"}) if (s.has(k)) n.put(k, s.get(k)); } catch (Exception ignored) { }
+        if (n.toString().equals(studio.toString())) return;
+        studio = n; notify(STUDIO, null);
     }
 
     private void loadRegistries() {

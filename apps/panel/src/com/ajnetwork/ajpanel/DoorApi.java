@@ -121,6 +121,12 @@ public class DoorApi {
         }
         return false;
     }
+    /** smart stations have no still of now, only the picture of the last visitor ({@code snapshot: "last_event"}, O20) */
+    public boolean lastEventOnly(String stationId) {
+        JSONObject i = info; JSONArray s = i == null ? null : i.optJSONArray("stations");
+        for (int k = 0; s != null && k < s.length(); k++) { JSONObject st = s.optJSONObject(k); if (st != null && String.valueOf(stationId).equals(st.optString("id"))) return "last_event".equals(st.optString("snapshot")); }
+        return false;
+    }
     public JSONArray iceServers() { JSONObject i = info; JSONArray a = i == null ? null : i.optJSONArray("ice_servers"); return a == null ? new JSONArray() : a; }
     public String displayId() { JSONObject i = info; return i == null ? "" : i.optString("display_id"); }
 

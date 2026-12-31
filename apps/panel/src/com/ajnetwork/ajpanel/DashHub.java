@@ -53,6 +53,8 @@ public class DashHub implements Ha.Listener {
         DoorApi da = door; if (da != null) { da.stop(); door = null; }
         if (!want.isEmpty()) {
             Ha h = new Ha(url, tok, cfg.hostId(), main::post);
+            // what the Studio hides is known before the first picture (kept from last time)
+            try { h.studio = new JSONObject(cfg.prefs().getString("dash_studio", "{}")); } catch (Exception ignored) { }
             h.addListener(this);
             ha = h;
             h.start();
@@ -95,6 +97,7 @@ public class DashHub implements Ha.Listener {
         Ha h = ha;
         if (h == null) return;
         switch (what) {
+            case Ha.STUDIO: cfg.edit().putString("dash_studio", h.studio.toString()).apply(); rebuildNow(); return;
             case Ha.STATES: case Ha.REGISTRY: rebuildNow(); return;
             case Ha.DATA: takeData(h); rebuildNow(); fire(Ha.DATA, null); return;
             case Ha.STATE:

@@ -56,8 +56,8 @@ public class Dash {
      * intercom on, notifications of the allowed rooms. Admin users see everything.
      */
     public static class Features {
-        public String cameras = "rooms", notifications = "rooms";
-        public Set<String> cameraList;           // when cameras is a list of entity ids
+        public String cameras = "rooms", notifications = "rooms", scenes = "rooms";
+        public Set<String> cameraList, sceneList;   // when cameras / scenes is a list of entity ids
         public boolean doorStation = true, intercom = true;
         public Set<Integer> openDoors;           // null = every door
         static Features from(JSONObject f) {
@@ -66,6 +66,9 @@ public class Dash {
             Object c = f.opt("cameras");
             if (c instanceof JSONArray) { x.cameras = "list"; x.cameraList = new HashSet<>(); JSONArray a = (JSONArray) c; for (int i = 0; i < a.length(); i++) x.cameraList.add(a.optString(i)); }
             else if (c instanceof String && (c.equals("all") || c.equals("rooms") || c.equals("none"))) x.cameras = (String) c;
+            Object sc = f.opt("scenes");
+            if (sc instanceof JSONArray) { x.scenes = "list"; x.sceneList = new HashSet<>(); JSONArray a = (JSONArray) sc; for (int i = 0; i < a.length(); i++) x.sceneList.add(a.optString(i)); }
+            else if ("all".equals(sc)) x.scenes = "all";
             if (f.has("door_station")) x.doorStation = f.optBoolean("door_station", true);
             if (f.has("intercom")) x.intercom = f.optBoolean("intercom", true);
             JSONArray od = f.optJSONArray("open_doors");
@@ -82,6 +85,8 @@ public class Dash {
                 default: return rooms == null || rooms.contains(area);
             }
         }
+        /** DASHBOARD-RULES §4.4: "all" and a list may reach outside the allowed rooms; "rooms" = null (the room rules decide) */
+        public Boolean scene(String id) { return scenes.equals("all") ? Boolean.TRUE : scenes.equals("list") ? (Boolean) sceneList.contains(id) : null; }
         public boolean mayOpen(int door) { return doorStation && (openDoors == null || openDoors.contains(door)); }
     }
 
@@ -221,7 +226,6 @@ public class Dash {
                 if (attrs.has("brightness")) return DIMMER;
                 return LIGHT;
             }
-            case "input_boolean": return SWITCH;
             case "fan": return FAN;
             case "climate": return CLIMATE;
             case "water_heater": return HEATER;
@@ -232,7 +236,7 @@ public class Dash {
             case "alarm_control_panel": return ALARM;
             case "vacuum": case "lawn_mower": return VACUUM;
             case "valve": return VALVE;
-            case "input_button": return "";
+            // input_boolean / input_button are helpers, never tiles (DASHBOARD-RULES §3, D2)
             case "media_player": return MEDIA;
             default: return "";
         }
@@ -240,9 +244,15 @@ public class Dash {
 
     static boolean isOpening(String dc) { return dc.equals("door") || dc.equals("window") || dc.equals("garage_door") || dc.equals("opening"); }
     static boolean isMotion(String dc) { return dc.equals("motion") || dc.equals("occupancy") || dc.equals("presence"); }
-    static boolean isSafety(String dc) { return dc.equals("smoke") || dc.equals("gas") || dc.equals("moisture") || dc.equals("carbon_monoxide") || dc.equals("safety"); }
+    static boolean isSafety(String dc) { return dc.equals("smoke") || dc.equals("gas") || dc.equals("moisture") || dc.equals("carbon_monoxide") || dc.equals("safety") || dc.equals("tamper"); }
 
-    private static final List<String> ORDER = java.util.Arrays.asList(DIMMER, LIGHT, COVER, CLIMATE, HEATER, FAN, SWITCH, VALVE, LOCK, ALARM, VACUUM, MEDIA, SCENE, SCRIPT, BUTTON);
+    /** order of the groups inside a room = GROUPS in model.js (DASHBOARD-RULES §7) */
+    private static final String[][] ORDER = {{GATE, LOCK}, {LIGHT, DIMMER}, {CLIMATE, HEATER}, {FAN}, {COVER}, {SWITCH}, {VACUUM}, {ALARM}, {VALVE}, {SCENE}, {SCRIPT}};
+    static int group(Tile t) {
+        String k = t.id.startsWith("humidifier.") ? CLIMATE : t.kind;      // drawn like a fan, but belongs to the climate group (§3)
+        for (int i = 0; i < ORDER.length; i++) for (String x : ORDER[i]) if (x.equals(k)) return i;
+        return ORDER.length;
+    }
 
     public static Dash build(Ha ha, JSONObject ov, String panelName, String myHostId) { return build(ha, ov, panelName, myHostId, ""); }
 
@@ -261,10 +271,13 @@ public class Dash {
     /** Room Access entry of the signed-in user, or null (admin / not listed / add-on not installed) */
     static JSONObject roomAccess(Ha ha) {
         if (ha.userId.isEmpty() || ha.userAdmin) return null;
-        JSONObject u = ha.attrs(ROOM_ACCESS).optJSONObject("users");
+        // Studio option room_access under the sensor: per user the sensor wins (C2, §4.1)
+        JSONObject u = new JSONObject();
+        for (JSONObject src : new JSONObject[]{ha.studio.optJSONObject("room_access"), ha.attrs(ROOM_ACCESS).optJSONObject("users")})
+            for (java.util.Iterator<String> it = src == null ? Collections.<String>emptyIterator() : src.keys(); it.hasNext(); ) { String k = it.next(); try { u.put(k, src.get(k)); } catch (Exception ignored) { } }
         // keyed by HA user id; the dashboard strategy also accepts the display name – so do we
-        JSONObject me = u == null ? null : u.optJSONObject(ha.userId);
-        if (me == null && u != null && !ha.userName.isEmpty())
+        JSONObject me = u.optJSONObject(ha.userId);
+        if (me == null && !ha.userName.isEmpty())
             for (java.util.Iterator<String> it = u.keys(); it.hasNext(); ) { String k = it.next(); if (k.trim().equalsIgnoreCase(ha.userName.trim())) { me = u.optJSONObject(k); break; } }
         if (me == null) return null;
         JSONArray a = me.optJSONArray("areas");
@@ -300,8 +313,9 @@ public class Dash {
         JSONObject access = roomAccess(ha);
         if (access != null) {
             List<String> ar = list(access, "areas");
-            if (!ar.isEmpty()) d.allowedRooms = new HashSet<>(ar);
-            d.homeRoom = s(access, "home");
+            ar.retainAll(areaName.keySet());                                  // rooms that no longer exist are dropped
+            d.homeRoom = s(access, "home"); if (!areaName.containsKey(d.homeRoom)) d.homeRoom = "";
+            if (!ar.isEmpty()) { d.allowedRooms = new HashSet<>(ar); if (!d.homeRoom.isEmpty()) d.allowedRooms.add(d.homeRoom); }
             d.feat = Features.from(access.optJSONObject("features"));
         }
 
@@ -309,6 +323,9 @@ public class Dash {
         if ((myArea.isEmpty() || !areaName.containsKey(myArea)) && !d.homeRoom.isEmpty() && areaName.containsKey(d.homeRoom)) myArea = d.homeRoom;
         if (myArea.isEmpty() || !areaName.containsKey(myArea)) myArea = matchArea(ha.areas, panelName);
         if (d.allowedRooms != null && !d.allowedRooms.contains(myArea)) myArea = d.homeRoom;
+
+        // what the AJ Netweb Studio hides on the dashboard is hidden here too (§2.7, O4)
+        Set<String> exclude = new HashSet<>(list(ha.studio, "exclude_entities")), hiddenAreas = new HashSet<>(list(ha.studio, "hidden_areas"));
 
         List<String> ids = new ArrayList<>(ha.states.keySet());
         Collections.sort(ids);
@@ -320,7 +337,7 @@ public class Dash {
             JSONObject r = reg.get(id);
             if (r != null && (!s(r, "hidden_by").isEmpty() || !s(r, "disabled_by").isEmpty() || !s(r, "entity_category").isEmpty())) continue;
             if (r != null && SKIP_PLATFORMS.contains(s(r, "platform"))) continue;
-            if (hide.contains(id)) continue;
+            if (hide.contains(id) || exclude.contains(id)) continue;
             String domain = id.substring(0, id.indexOf('.'));
             JSONObject device = r == null ? null : dev.get(s(r, "device_id"));
             // never show this panel's own player or other AJ panels' players
@@ -330,7 +347,14 @@ public class Dash {
             if (area.isEmpty() && device != null) area = s(device, "area_id");
             if (!area.isEmpty() && !areaName.containsKey(area)) area = "";
             String dc = s(attrs, "device_class");
+            // area hidden in the Studio: nothing of it – but a smoke / gas / leak alarm still reaches the header (§4.5)
+            String realArea = r != null && !s(r, "area_id").isEmpty() ? s(r, "area_id") : device == null ? "" : s(device, "area_id");
             Set<String> lb = new HashSet<>();
+            if (hiddenAreas.contains(area) || hiddenAreas.contains(realArea)) {
+                labelsOf(r, lb); labelsOf(device, lb); labelsOf(areaObj.get(realArea), lb);
+                if (domain.equals("binary_sensor") && isSafety(dc) && !lb.contains("aj_hide")) d.safety.add(id);
+                continue;
+            }
             if (!domain.equals("weather")) {
                 labelsOf(r, lb); labelsOf(device, lb); labelsOf(areaObj.get(area), lb);
                 if (lb.contains("aj_hide")) continue;
@@ -343,6 +367,16 @@ public class Dash {
                     Tile ct = new Tile(id, CAMERA, cn); ct.area = area;
                     d.cameras.add(ct);
                     if (!area.isEmpty() && (d.allowedRooms == null || d.allowedRooms.contains(area))) d.room(area, areaName.get(area)).cameras.add(ct);
+                    continue;
+                }
+                // scenes (§4.4): a list = exactly these, "all" = every one – both also outside the allowed rooms
+                Boolean sc = domain.equals("scene") || domain.equals("script") ? d.feat.scene(id) : null;
+                if (Boolean.FALSE.equals(sc)) continue;
+                if (Boolean.TRUE.equals(sc) && d.allowedRooms != null && !d.allowedRooms.contains(area)) {
+                    if (isNoise(id, s(attrs, "friendly_name")) || hasFields(attrs)) continue;
+                    String sn = map(ov, "names", id);
+                    Tile t = new Tile(id, domain.equals("scene") ? SCENE : SCRIPT, sn.isEmpty() ? cleanName(s(attrs, "friendly_name"), "", id) : sn);
+                    t.area = area; d.tiles.put(id, t); d.scenes.add(t);
                     continue;
                 }
                 // Room Access: only the allowed rooms (life-safety alarms stay, for the header alert)
@@ -368,11 +402,11 @@ public class Dash {
                 continue;
             }
             if (isNoise(id, s(attrs, "friendly_name"))) continue;
-            String kind = map(ov, "kinds", id);
-            if (kind.isEmpty()) kind = kindOf(id, attrs);
-            if (kind.isEmpty()) continue;
+            String kind = kindOf(id, attrs), own = map(ov, "kinds", id);
+            if (kind.isEmpty()) continue;                // the owner may change how it looks, not show what the rules hide (§9)
+            if (!own.isEmpty()) kind = own;
             if (kind.equals(MEDIA)) continue;            // music is AJ Panel's own page; TVs etc. come later
-            if (kind.equals(SCRIPT) && attrs.has("fields") && attrs.optJSONObject("fields") != null && attrs.optJSONObject("fields").length() > 0) continue;
+            if (kind.equals(SCRIPT) && hasFields(attrs)) continue;
             String name = map(ov, "names", id);
             if (name.isEmpty()) name = cleanName(s(attrs, "friendly_name"), area.isEmpty() ? "" : areaName.get(area), id);
             Tile t = new Tile(id, kind, name);
@@ -383,7 +417,7 @@ public class Dash {
             // scene of the house; restricted panels: also the ones labelled for this panel's user
             if (kind.equals(SCENE) || kind.equals(SCRIPT)) {
                 boolean inRoom = !area.isEmpty() && !roomsHide.contains(area);
-                if (inRoom || lb.contains(SHOW_LABEL) || (d.restricted && lb.contains(d.label))) d.scenes.add(t);
+                if (inRoom || d.feat.scene(id) != null || lb.contains(SHOW_LABEL) || (d.restricted && lb.contains(d.label))) d.scenes.add(t);
             }
             if (kind.equals(CLIMATE) || kind.equals(HEATER)) d.climate.add(t);
             if (kind.equals(LOCK) || kind.equals(ALARM) || kind.equals(GATE)) d.security.add(t);
@@ -398,26 +432,33 @@ public class Dash {
             Collections.sort(r.tiles, (a, b) -> {
                 int ia = order.indexOf(a.id), ib = order.indexOf(b.id);
                 if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
-                int ka = ORDER.indexOf(a.kind), kb = ORDER.indexOf(b.kind);
+                int ka = group(a), kb = group(b);
                 return ka != kb ? ka - kb : a.name.compareToIgnoreCase(b.name);
             });
         }
-        // room order like the AJ Netweb dashboard: by floor (level), then name; "General" (no room) last;
-        // the owner's rooms_order wins. Empty rooms dropped.
+        // room order (DASHBOARD-RULES §5): General last · the user's home room first · the owner's rooms_order · floor level,
+        // floor name (rooms without a floor after all floors) · name. Empty rooms dropped.
         List<String> ro = list(ov, "rooms_order");
-        Map<String, Integer> floorLevel = new HashMap<>();
-        for (int i = 0; i < ha.floors.length(); i++) { JSONObject f = ha.floors.optJSONObject(i); if (f != null) floorLevel.put(s(f, "floor_id"), f.isNull("level") ? 99 : f.optInt("level", 99)); }
+        List<JSONObject> fl = new ArrayList<>();
+        for (int i = 0; i < ha.floors.length(); i++) { JSONObject f = ha.floors.optJSONObject(i); if (f != null) fl.add(f); }
+        Collections.sort(fl, (a, b) -> { int la = level(a), lb = level(b); return la != lb ? la - lb : s(a, "name").compareToIgnoreCase(s(b, "name")); });
+        Map<String, Integer> floorAt = new HashMap<>();
+        for (int i = 0; i < fl.size(); i++) floorAt.put(s(fl.get(i), "floor_id"), i);
+        final String first = d.homeRoom;
         Collections.sort(d.rooms, (a, b) -> {
             if (a.id.isEmpty() != b.id.isEmpty()) return a.id.isEmpty() ? 1 : -1;
+            if (!first.isEmpty() && (first.equals(a.id) != first.equals(b.id))) return first.equals(a.id) ? -1 : 1;
             int ia = ro.indexOf(a.id), ib = ro.indexOf(b.id);
             if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
-            Integer fa = floorLevel.get(s(areaObj.get(a.id), "floor_id")), fb = floorLevel.get(s(areaObj.get(b.id), "floor_id"));
+            Integer fa = floorAt.get(s(areaObj.get(a.id), "floor_id")), fb = floorAt.get(s(areaObj.get(b.id), "floor_id"));
             int la = fa == null ? 999 : fa, lb = fb == null ? 999 : fb;
             return la != lb ? la - lb : a.name.compareToIgnoreCase(b.name);
         });
         for (java.util.Iterator<Room> it = d.rooms.iterator(); it.hasNext(); ) {
             Room r = it.next();
-            if (roomsHide.contains(r.id) || (r.tiles.isEmpty() && r.temps.isEmpty() && r.cameras.isEmpty())) { it.remove(); d.byId.remove(r.id); }
+            // a room is shown when there is anything to see in it (§5, D6): a tile, a camera or any room sensor
+            boolean empty = r.tiles.isEmpty() && r.cameras.isEmpty() && r.temps.isEmpty() && r.hums.isEmpty() && r.openings.isEmpty() && r.motions.isEmpty() && r.safety.isEmpty();
+            if (roomsHide.contains(r.id) || empty) { it.remove(); d.byId.remove(r.id); }
         }
         Collections.sort(d.cameras, (a, b) -> a.name.compareToIgnoreCase(b.name));
         // Scenes page order: the owner's (edit mode, 0.15), else by name
@@ -435,20 +476,28 @@ public class Dash {
         return d;
     }
 
+    private static int level(JSONObject f) { return f.isNull("level") ? 99 : f.optInt("level", 99); }
+    private static boolean hasFields(JSONObject attrs) { JSONObject f = attrs.optJSONObject("fields"); return f != null && f.length() > 0; }
+
     private Room room(String id, String name) {
         Room r = byId.get(id);
         if (r == null) { r = new Room(id, name == null ? "" : name); byId.put(id, r); rooms.add(r); }
         return r;
     }
 
-    /** "Living Room Ceiling Light" in room "Living Room" → "Ceiling Light" */
+    /**
+     * "Living Room Ceiling Light" in room "Living Room" → "Ceiling Light" – only at the end of a word: "Kitchenette light" in
+     * "Kitchen" stays (DASHBOARD-RULES §6.2, D4). Nothing left → the full name.
+     */
     static String cleanName(String friendly, String room, String id) {
         String n = friendly == null || friendly.trim().isEmpty() ? id.substring(id.indexOf('.') + 1).replace('_', ' ') : friendly.trim();
-        if (room != null && !room.isEmpty() && n.length() > room.length() + 1 && n.toLowerCase(Locale.ROOT).startsWith(room.toLowerCase(Locale.ROOT))) {
-            String rest = n.substring(room.length()).trim();
-            rest = rest.replaceAll("^[-·_:|]+", "").trim();   // "Backyard_2 L1" → "2 L1" (was "_2 L1")
-            if (!rest.isEmpty()) n = Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+        if (n.matches("[a-z0-9]+([_-][a-z0-9]+)+")) n = n.replaceAll("[_-]+", " ");    // "bullet_cam", a name nobody typed (niceName in model.js)
+        if (room != null && !room.isEmpty() && n.length() > room.length() && n.toLowerCase(Locale.ROOT).startsWith(room.toLowerCase(Locale.ROOT))
+                && " -_:·|".indexOf(n.charAt(room.length())) >= 0) {
+            String rest = n.substring(room.length()).replaceAll("^[\\s\\-_:·|]+", "").trim();   // "Backyard_2 L1" → "2 L1"
+            if (!rest.isEmpty()) n = rest;
         }
+        n = Character.toUpperCase(n.charAt(0)) + n.substring(1);
         return n;
     }
 

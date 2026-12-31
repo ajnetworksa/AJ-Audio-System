@@ -482,6 +482,14 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
         Flow f = new Flow(this, cols, rowH(210), Kit.compact ? 10 : 14);
         for (Dash.Tile c : r.cameras) f.addView(cameraCard(c), new Flow.Span(2));
         for (Dash.Tile t : r.tiles) f.addView(tile(t), new Flow.Span(t.kind.equals(Dash.CLIMATE) && cols >= 4 ? 1 : 1));
+        if (r.tiles.isEmpty() && r.cameras.isEmpty()) {          // a room with sensors only (shown since 0.24): what they say
+            Ha a = ha(); String t = Dash.roomTemp(a, r), hu = Dash.firstValue(a, r.hums);
+            List<String> z = concat(concat(r.openings, r.safety), r.motions);
+            if (!t.isEmpty()) col.addView(line(Lang.s("temperature") + "  ·  " + t + "°"));
+            if (!hu.isEmpty()) col.addView(line(Lang.s("humidity") + "  ·  " + hu + "%"));
+            if (!z.isEmpty()) { Flow zf = new Flow(this, cols, rowH(210), Kit.compact ? 10 : 14); zf.addView(zone(r.name, z, a), new Flow.Span(1)); LinearLayout.LayoutParams zp = new LinearLayout.LayoutParams(-1, -2); zp.topMargin = u(14); col.addView(zf, zp); }
+            if (!t.isEmpty() || !hu.isEmpty() || !z.isEmpty()) { content.addView(scroll(col)); return; }
+        }
         if (r.tiles.isEmpty() && r.cameras.isEmpty()) { col.addView(emptyText("no_devices"), new LinearLayout.LayoutParams(-1, -1)); content.addView(col); return; }
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, 0, 1); fp.topMargin = u(14);
         col.addView(scroll(f), fp);
@@ -807,7 +815,9 @@ public class HomeActivity extends Activity implements DashHub.L, PanelService.Li
                 for (int i = 0; i < stations.length(); i++) {
                     JSONObject stn = stations.optJSONObject(i); if (stn == null) continue;
                     String sid = stn.optString("id"), sname = stn.optString("name", Lang.s("doorbell"));
-                    Media.Still v = new Media.Still(this, this, "door:" + sid, sname + "  ·  " + Lang.s("view_talk"), 5000).from(() -> api.doorSnapshot(sid));
+                    boolean last = api.lastEventOnly(sid);     // a stored picture: say so, and don't ask for it every 5 s
+                    Media.Still v = new Media.Still(this, this, "door:" + sid, sname + "  ·  " + Lang.s(last ? "last_visitor" : "view_talk"), last ? 0 : 5000).from(() -> api.doorSnapshot(sid));
+                    if (last) v.liveDot(false);
                     v.setOnClickListener(x -> CallActivity.view(this, sid, sname));
                     sf.addView(v, new Flow.Span(1));
                 }

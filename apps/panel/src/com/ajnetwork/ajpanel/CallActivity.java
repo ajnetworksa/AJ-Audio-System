@@ -257,11 +257,11 @@ public class CallActivity extends Activity {
         }
         if (viewOnly) {
             if (title != null) title.setText(peer.isEmpty() ? Lang.s("doorbell") : peer);
-            if (statusOverride == null) status.setText(talking ? (connected ? Lang.s("talking") : Lang.s("connecting_call")) : Lang.s("live"));
+            if (statusOverride == null) status.setText(talking ? (connected ? Lang.s("talking") : Lang.s("connecting_call")) : Lang.s(api() != null && api().lastEventOnly(viewStation) ? "last_visitor" : "live"));
             if (!talking && !"view".equals(shownPic)) {
                 shownPic = "view"; pic.removeAllViews();
                 DoorApi api = api(); String sid = viewStation;
-                pic.addView(new Media.Still(this, CallActivity::ha, "door:" + sid, "", 1000).radius(24).from(() -> api == null ? null : api.doorSnapshot(sid)),
+                pic.addView(new Media.Still(this, CallActivity::ha, "door:" + sid, "", api != null && api.lastEventOnly(sid) ? 0 : 1000).radius(24).from(() -> api == null ? null : api.doorSnapshot(sid)),
                         new FrameLayout.LayoutParams(-1, -1));
             }
             buildButtons(at);

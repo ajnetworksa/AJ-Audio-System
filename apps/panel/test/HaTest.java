@@ -20,13 +20,14 @@ public class HaTest {
         final List<JSONObject> calls = new CopyOnWriteArrayList<>();
         final Map<String, Object> userData = new ConcurrentHashMap<>();
         volatile Socket current; volatile int connections;
-        JSONArray states, areas, devices, entities;
+        JSONArray states, areas, devices, entities; JSONObject studio;
         Mock(String token) throws Exception { ss = new ServerSocket(0); this.token = token; fixtures(); new Thread(this::accept).start(); }
         int port() { return ss.getLocalPort(); }
         void accept() { try { while (true) { Socket s = ss.accept(); new Thread(() -> serve(s)).start(); } } catch (Exception e) { } }
         static JSONObject o(Object... kv) throws Exception { JSONObject j = new JSONObject(); for (int i = 0; i < kv.length; i += 2) j.put((String) kv[i], kv[i + 1]); return j; }
         static JSONArray a(Object... v) { JSONArray j = new JSONArray(); for (Object x : v) j.put(x); return j; }
         void fixtures() throws Exception {
+            studio = o("type", "custom:ajnetweb", "exclude_entities", a("switch.not_there"), "title", "Villa");
             areas = a(o("area_id", "living_room", "name", "Living Room"), o("area_id", "kitchen", "name", "Kitchen"), o("area_id", "majlis", "name", "Majlis"), o("area_id", "garage", "name", "Garage"));
             devices = a(o("id", "d1", "area_id", "living_room", "name", "Dimmer"), o("id", "d2", "area_id", "kitchen", "name", "Kettle plug"));
             entities = a(
@@ -102,6 +103,8 @@ public class HaTest {
                         case "subscribe_events": if ("state_changed".equals(m.optString("event_type"))) stateSub = id; break;
                         case "get_config": res = o("location_name", "Riyadh", "version", "2026.11.0"); break;
                         case "get_states": res = states; frag = true; break;
+                        case "lovelace/dashboards/list": res = a(o("url_path", "map"), o("url_path", "villa-home")); break;
+                        case "lovelace/config": res = "villa-home".equals(m.optString("url_path")) ? o("strategy", studio) : o("views", a()); break;
                         case "config/area_registry/list": res = areas; break;
                         case "config/device_registry/list": res = devices; break;
                         case "config/entity_registry/list": res = entities; break;
@@ -184,6 +187,90 @@ public class HaTest {
         void drop() { try { current.close(); } catch (Exception e) { } }
     }
 
+    static List<String> roomsOf(Dash d) { List<String> l = new ArrayList<>(); for (Dash.Room r : d.rooms) l.add(r.id); return l; }
+    static List<String> idsOf(Collection<Dash.Tile> t) { List<String> l = new ArrayList<>(); for (Dash.Tile x : t) l.add(x.id); return l; }
+
+    /** docs/standards/DASHBOARD-RULES.md §12: D2, D4–D9 */
+    static void rules(Ha ha) throws Exception {
+        ha.userId = "u1"; ha.userAdmin = false; ha.studio = new JSONObject();
+        ha.floors = Mock.a(Mock.o("floor_id", "f2", "name", "Roof", "level", 1), Mock.o("floor_id", "f1", "name", "First", "level", 1), Mock.o("floor_id", "f0", "name", "Ground", "level", 0), Mock.o("floor_id", "fx", "name", "Annex", "level", JSONObject.NULL));
+        ha.areas = Mock.a(Mock.o("area_id", "a_roof", "name", "A room", "floor_id", "f2"), Mock.o("area_id", "z_first", "name", "Z room", "floor_id", "f1"), Mock.o("area_id", "kitchen", "name", "Kitchen", "floor_id", "f0"),
+                Mock.o("area_id", "annex", "name", "Annex room", "floor_id", "fx"), Mock.o("area_id", "attic", "name", "Attic"), Mock.o("area_id", "empty", "name", "Empty", "floor_id", "f0"));
+        ha.devices = new JSONArray(); ha.states.clear();
+        String[][] e = {{"light.k", "kitchen", "Kitchenette light"}, {"switch.k2", "kitchen", "kitchen|kettle"}, {"cover.k3", "kitchen", "Kitchen"}, {"lock.k4", "kitchen", "Kitchen Door"}, {"fan.k5", "kitchen", "bullet_fan"}, {"input_boolean.away", "kitchen", "Away"},
+                {"light.a", "a_roof", "Lamp"}, {"light.z", "z_first", "Lamp"}, {"light.x", "annex", "Lamp"}, {"scene.z", "z_first", "Z room Relax"}, {"scene.free", "", "Good morning"}, {"script.k", "kitchen", "Coffee"}, {"scene.k", "kitchen", "Dinner"}};
+        ha.entities = new JSONArray();
+        for (String[] x : e) { JSONObject r = Mock.o("entity_id", x[0], "platform", "zha"); if (!x[1].isEmpty()) r.put("area_id", x[1]); ha.entities.put(r); ha.states.put(x[0], Mock.st(x[0], "off", Mock.o("friendly_name", x[2]))); }
+        ha.entities.put(Mock.o("entity_id", "binary_sensor.leak", "area_id", "attic", "platform", "zha")); ha.states.put("binary_sensor.leak", Mock.st("binary_sensor.leak", "on", Mock.o("friendly_name", "Leak", "device_class", "moisture")));
+
+        Dash d = Dash.build(ha, null, "", "", "");
+        check(roomsOf(d).equals(Arrays.asList("kitchen", "z_first", "a_roof", "annex", "attic", "")) || roomsOf(d).equals(Arrays.asList("kitchen", "z_first", "a_roof", "annex", "attic")), "D5/D6 rooms: level, floor name, no level, no floor; sensor-only room shown, empty one not: " + roomsOf(d));
+        check(!d.tiles.containsKey("input_boolean.away"), "D2 input_boolean not shown");
+        check(!Dash.build(ha, new JSONObject("{\"kinds\":{\"input_boolean.away\":\"switch\"}}"), "", "", "").tiles.containsKey("input_boolean.away"), "D2 the owner cannot bring it back either (§9)");
+        check(d.tiles.get("light.k").name.equals("Kitchenette light") && d.tiles.get("switch.k2").name.equals("Kettle") && d.tiles.get("cover.k3").name.equals("Kitchen") && d.tiles.get("fan.k5").name.equals("Bullet fan"), "D4 names: whole words only");
+        check(idsOf(d.byId.get("kitchen").tiles).equals(Arrays.asList("lock.k4", "light.k", "fan.k5", "cover.k3", "switch.k2", "scene.k", "script.k")), "§7 order in a room: " + idsOf(d.byId.get("kitchen").tiles));
+
+        String RA = "sensor.ajnetweb_room_access";
+        ha.states.put(RA, Mock.st(RA, "1", Mock.o("users", Mock.o("u1", Mock.o("areas", Mock.a("kitchen", "z_first", "gone"), "home", "z_first")))));
+        d = Dash.build(ha, new JSONObject("{\"rooms_order\":[\"kitchen\"]}"), "", "", "");
+        check(roomsOf(d).equals(Arrays.asList("z_first", "kitchen")), "D7 home room first, before the owner's order: " + roomsOf(d));
+        check(idsOf(d.scenes).containsAll(Arrays.asList("scene.z", "scene.k")) && d.scenes.size() >= 2 && !d.tiles.containsKey("scene.free"), "D8 default: scenes of the allowed rooms: " + idsOf(d.scenes));
+        ha.states.put(RA, Mock.st(RA, "1", Mock.o("users", Mock.o("u1", Mock.o("areas", Mock.a("kitchen"), "features", Mock.o("scenes", "all"))))));
+        d = Dash.build(ha, null, "", "", "");
+        check(new HashSet<>(idsOf(d.scenes)).equals(new HashSet<>(Arrays.asList("scene.z", "scene.k", "scene.free", "script.k"))) && roomsOf(d).equals(Collections.singletonList("kitchen")), "D8 all: every scene, no extra room: " + idsOf(d.scenes) + roomsOf(d));
+        ha.states.put(RA, Mock.st(RA, "1", Mock.o("users", Mock.o("u1", Mock.o("areas", Mock.a("kitchen"), "features", Mock.o("scenes", Mock.a("scene.z")))))));
+        d = Dash.build(ha, null, "", "", "");
+        check(idsOf(d.scenes).equals(Collections.singletonList("scene.z")) && !d.tiles.containsKey("scene.k") && !d.tiles.containsKey("script.k"), "D8 list: exactly these: " + idsOf(d.scenes));
+        ha.states.put(RA, Mock.st(RA, "1", Mock.o("users", Mock.o("u1", Mock.o("features", Mock.o("scenes", new JSONArray()))))));
+        check(Dash.build(ha, null, "", "", "").scenes.isEmpty(), "D8 empty list: none");
+
+        ha.states.remove(RA);
+        ha.studio = Mock.o("exclude_entities", Mock.a("light.k"), "hidden_areas", Mock.a("z_first", "attic"), "room_access", Mock.o("u1", Mock.o("areas", Mock.a("kitchen", "z_first", "attic"))));
+        d = Dash.build(ha, null, "", "", "");
+        check(roomsOf(d).equals(Collections.singletonList("kitchen")) && !d.tiles.containsKey("light.k") && !d.tiles.containsKey("light.z"), "D9 Studio: excluded entity, hidden areas, room access: " + roomsOf(d));
+        check(d.safety.contains("binary_sensor.leak"), "D9 a leak in a hidden area still alarms (§4.5)");
+        ha.states.put(RA, Mock.st(RA, "1", Mock.o("users", Mock.o("u1", Mock.o("areas", Mock.a("a_roof"))))));
+        check(roomsOf(Dash.build(ha, null, "", "", "")).equals(Collections.singletonList("a_roof")), "D9 the sensor wins over the Studio option");
+        ha.states.remove(RA); ha.studio = new JSONObject();
+    }
+
+    /** T2: the shared example house (docs/standards/conformance, made by the AJ Netweb chat – T1). Until it exists: skipped, said out loud */
+    static void conformance(Ha ha) throws Exception {
+        File dir = null;
+        for (String p : new String[]{"docs/standards/conformance", "../docs/standards/conformance", "../../docs/standards/conformance", "../../../docs/standards/conformance"}) if (new File(p, "house.json").isFile() && new File(p, "expected.json").isFile()) dir = new File(p);
+        if (dir == null) { System.out.println("SKIP conformance: docs/standards/conformance/house.json + expected.json not there yet (T1)"); return; }
+JSONObject house = readJson(new File(dir, "house.json")), users = readJson(new File(dir, "expected.json"));
+        if (users.optJSONObject("users") != null) users = users.optJSONObject("users");
+        ha.floors = arr(house, "floors"); ha.areas = arr(house, "areas"); ha.devices = arr(house, "devices"); ha.entities = arr(house, "entities");
+        ha.studio = house.optJSONObject("options") == null ? new JSONObject() : house.optJSONObject("options");
+        ha.states.clear();
+        for (int i = 0; i < arr(house, "states").length(); i++) { JSONObject st = arr(house, "states").optJSONObject(i); ha.states.put(st.optString("entity_id"), st); }
+        for (int i = 0; i < arr(house, "users").length(); i++) {
+            JSONObject u = arr(house, "users").optJSONObject(i), want = users.optJSONObject(u.optString("id"));
+            if (want == null) { check(false, "conformance: expected.json has no user " + u.optString("id")); continue; }
+            ha.userId = u.optString("id"); ha.userName = u.optString("name"); ha.userAdmin = u.optBoolean("is_admin");
+            Dash d = Dash.build(ha, null, "", "", ha.userName);
+            List<String> w = new ArrayList<>(), g = new ArrayList<>();
+            for (int k = 0; k < arr(want, "rooms").length(); k++) {
+                JSONObject r = arr(want, "rooms").optJSONObject(k); w.add("[" + r.optString("id") + "] " + r.optString("name"));
+                for (int n = 0; n < arr(r, "tiles").length(); n++) { JSONObject t = arr(r, "tiles").optJSONObject(n); w.add(t.optString("entity_id") + " " + t.optString("kind") + " " + t.optString("name")); }
+            }
+            for (Dash.Room r : d.rooms) { g.add("[" + r.id + "] " + r.name); for (Dash.Tile t : r.tiles) g.add(t.id + " " + t.kind + " " + t.name); }
+            same(ha.userId + " rooms", w, g);
+            same(ha.userId + " scenes", ids(arr(want, "scenes")), idsOf(d.scenes));
+            same(ha.userId + " cameras", ids(arr(want, "cameras")), idsOf(d.cameras));
+            same(ha.userId + " alarms", ids(arr(want, "alarms")), d.alarmsNow(ha));
+        }
+    }
+    static JSONObject readJson(File f) throws Exception { return new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); }
+    static JSONArray arr(JSONObject o, String k) { JSONArray a = o.optJSONArray(k); return a == null ? new JSONArray() : a; }
+    /** entity ids, or objects with entity_id */
+    static List<String> ids(JSONArray a) { List<String> l = new ArrayList<>(); for (int i = 0; i < a.length(); i++) l.add(a.optJSONObject(i) != null ? a.optJSONObject(i).optString("entity_id") : a.optString(i)); return l; }
+    static void same(String what, List<String> want, List<String> got) {
+        int i = 0; while (i < want.size() && i < got.size() && want.get(i).equals(got.get(i))) i++;
+        check(want.equals(got), "conformance " + what + (want.equals(got) ? "" : ": expected " + (i < want.size() ? want.get(i) : "nothing more") + ", panel has " + (i < got.size() ? got.get(i) : "nothing more")));
+    }
+
     public static void main(String[] args) throws Exception {
         Mock mock = new Mock("tok123");
         List<String> events = new CopyOnWriteArrayList<>();
@@ -199,15 +286,17 @@ public class HaTest {
         check(ha.attrs("sensor.filler_3").optString("note").endsWith("ü"), "UTF-8 across frames");
         check(events.contains("status:null") && events.contains("states:null") && events.contains("registry:null") && events.contains("data:null"), "listener events " + events);
 
+        waitFor(() -> ha.studio.length() > 0, 3000);
+        check("[\"switch.not_there\"]".equals(String.valueOf(ha.studio.opt("exclude_entities"))) && !ha.studio.has("title") && events.contains("studio:null"), "Studio options from the AJ Netweb dashboard, whatever its address: " + ha.studio);
         Dash d = Dash.build(ha, Dash.merge(null, null), "Living room", "ajpanel_aabbccddeeff");
         List<String> roomIds = new ArrayList<>(); for (Dash.Room r : d.rooms) roomIds.add(r.id);
-        check(roomIds.equals(Arrays.asList("kitchen", "living_room", "")), "rooms by floor then name (like the AJ Netweb dashboard), empty dropped, General last: " + roomIds);
+        check(roomIds.equals(Arrays.asList("garage", "kitchen", "living_room", "")), "rooms by floor then name (like the AJ Netweb dashboard), sensor-only room shown, empty dropped, General last: " + roomIds);
         check(Dash.GATE.equals(d.tiles.get("switch.garden_gate").kind) && Dash.GATE.equals(d.tiles.get("cover.garage").kind) && d.security.contains(d.tiles.get("cover.garage")), "gates (relay switch, garage cover) = GATE, on the Security page");
         check(Dash.LIGHT.equals(d.tiles.get("switch.spot_lights").kind), "switch named like a light = LIGHT");
         check(!d.tiles.containsKey("switch.0x00158d0001a2b3c4_led") && !d.tiles.containsKey("button.panel_restart"), "noise + non-gate buttons skipped (same rules as model.js)");
         check(d.mine != null && d.mine.id.equals("living_room"), "panel room matched by name");
         List<String> lt = new ArrayList<>(); for (Dash.Tile t : d.byId.get("living_room").tiles) lt.add(t.kind + ":" + t.name);
-        check(lt.equals(Arrays.asList("dimmer:Ceiling", "cover:Curtain", "climate:AC", "scene:Movie")), "living room tiles (device area, kind order, names cleaned): " + lt);
+        check(lt.equals(Arrays.asList("dimmer:Ceiling", "climate:AC", "cover:Curtain", "scene:Movie")), "living room tiles (device area, kind order, names cleaned): " + lt);
         List<String> kt = new ArrayList<>(); for (Dash.Tile t : d.byId.get("kitchen").tiles) kt.add(t.id);
         check(kt.equals(Arrays.asList("light.kitchen", "switch.kitchen_kettle")), "kitchen: config/hidden skipped, plain light: " + kt);
         check(d.tiles.get("light.kitchen").kind.equals(Dash.LIGHT), "on/off light = LIGHT");
@@ -307,10 +396,10 @@ public class HaTest {
         List<String> rr = new ArrayList<>(); for (Dash.Room r : ra.rooms) rr.add(r.id);
         JSONObject byName = Mock.o("users", Mock.o("kitchen panel", Mock.o("areas", Mock.a("living_room"))));
         ha.states.put("sensor.ajnetweb_room_access", Mock.st("sensor.ajnetweb_room_access", "1", byName));
-        Dash rn = Dash.build(ha, null, "x", "x", "");
+        Dash rn = Dash.build(ha, null, "", "", "");
         check(rn.allowedRooms != null && rn.allowedRooms.contains("living_room"), "room access keyed by display name works too (like the dashboard strategy)");
         ha.states.put("sensor.ajnetweb_room_access", Mock.st("sensor.ajnetweb_room_access", "1", Mock.o("users", Mock.o("u1", Mock.o("areas", Mock.a("kitchen", "garage"), "home", "kitchen")))));
-        check(ra.allowedRooms != null && rr.equals(Collections.singletonList("kitchen")) && ra.mine != null && ra.mine.id.equals("kitchen"), "room access: only kitchen (+garage sensors), opens on kitchen: " + rr);
+        check(ra.allowedRooms != null && rr.equals(Arrays.asList("kitchen", "garage")) && ra.mine != null && ra.mine.id.equals("kitchen"), "room access: only kitchen + garage (sensors only), home room first, opens on kitchen: " + rr);
         check(!ra.tiles.containsKey("lock.front_door") && !ra.tiles.containsKey("scene.welcome") && ra.openNow(ha).contains("binary_sensor.garage_door") && ra.safety.contains("binary_sensor.smoke"), "other rooms / no-room items hidden, garage alert kept (allowed), smoke kept");
         ha.userAdmin = true;
         check(Dash.build(ha, null, "Living room", "x", "").allowedRooms == null, "admin sees the whole home");
@@ -431,11 +520,23 @@ public class HaTest {
         toRadio.reset(); byte[] cmd = AshRelay.encode(new int[]{0x00, 1, 2, 3}, 4); ar.fromHost(cmd, cmd.length);
         check(Arrays.equals(AshRelay.encode(new int[]{0x01, 1, 2, 3}, 4), toRadio.toByteArray()), "zigbee relay: commands carry the panel's confirmation number");
 
+        // what the radio is (C1): EZSP version from the first message after the reset, legacy frame, scrambled like the radio does
+        final List<String> fw = new ArrayList<>();
+        AshRelay ev = new AshRelay(new AshRelay.Out() { public void radio(byte[] b) { } public void host(byte[] b) { } public void log(String s) { } public void firmware(String v) { fw.add(v); } });
+        ev.fromRadio(rst, rst.length);
+        int[] vd = {0x00, 0, 0x80, 0, 13, 2, 0x20, 0x75}; for (int i = 1, x = 0x42; i < vd.length; i++) { vd[i] ^= x; x = (x & 1) != 0 ? (x >> 1) ^ 0xB8 : x >> 1; }
+        byte[] vb = AshRelay.encode(vd, vd.length); ev.fromRadio(vb, vb.length);
+        vd[0] = 0x10; vd[4] ^= 1; vb = AshRelay.encode(vd, vd.length); ev.fromRadio(vb, vb.length);
+        check(fw.equals(Arrays.asList("", "13")), "zigbee: coordinator + EZSP version read once after a reset: " + fw);
+
         // 0.23: find the music server on the network instead of a fixed address
         check(FindServer.looksLikeMa("{\"server_id\":\"abc\",\"server_version\":\"2.10.9\",\"base_url\":\"http://x:8095\"}", null), "find server: /info of Music Assistant");
         check(FindServer.looksLikeMa(null, "<!DOCTYPE html><html><head><title>Music Assistant</title>"), "find server: its web page");
         check(!FindServer.looksLikeMa("{\"app\":\"AJ Panel\"}", "<title>Home Assistant</title>"), "find server: other devices are not taken");
         check(FindServer.prefixes(Arrays.asList("192.168.1.23", "10.0.0.5", "8.8.8.8", "172.20.1.2", "172.40.1.2", "x")).equals(Arrays.asList("192.168.1", "10.0.0", "172.20.1")), "find server: only private subnets");
+
+        rules(ha);
+        conformance(ha);
 
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);

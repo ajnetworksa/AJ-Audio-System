@@ -206,6 +206,7 @@ public final class Lang {
         t("busy", "Busy", "مشغول");
         t("dnd", "Do not disturb", "عدم الإزعاج");
         t("available", "Available", "متاح");
+        t("last_visitor", "Last visitor", "آخر زائر");
         t("last_visitors", "LAST VISITORS", "آخر الزوار");
         t("no_visitors", "No visitors yet", "لا يوجد زوار بعد");
         t("doors", "DOORS", "الأبواب");
