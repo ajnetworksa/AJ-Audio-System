@@ -356,6 +356,12 @@ public final class Lang {
         r("Sync player", "مشغل المزامنة");
         r("Signed in as", "مسجل باسم");
         r("Music server", "خادم الموسيقى");
+        r("e.g. 192.168.1.10 – or tap Find", "مثال 192.168.1.10 – أو اضغط بحث");
+        r("Find the music server on this network", "بحث عن خادم الموسيقى في هذه الشبكة");
+        r("Searching this network…", "جارٍ البحث في الشبكة…");
+        r("No Music Assistant found on this network. Type its address.", "لم يُعثر على Music Assistant في هذه الشبكة. اكتب عنوانه.");
+        r("Found – tap Save & connect", "تم العثور عليه – اضغط حفظ واتصال");
+        r("Which music server?", "أي خادم موسيقى؟");
         r("Player id", "معرف المشغل");
         r("Only YouTube links can be played in the rooms", "يمكن تشغيل روابط يوتيوب فقط في الغرف");
         r("In YouTube: Share → Play in my rooms", "في يوتيوب: مشاركة ← تشغيل في غرفي");

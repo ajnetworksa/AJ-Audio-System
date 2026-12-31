@@ -92,7 +92,7 @@ public class ZigbeeBridge {
             server = new ServerSocket();
             server.setReuseAddress(true);
             server.bind(new InetSocketAddress(port));
-            status = "waiting for Home Assistant on port " + port + (allow.isEmpty() ? "" : " (only " + allow + ")")
+            status = "waiting for Home Assistant on port " + port + (allow.isEmpty() ? "" : allow.equals("none") ? " (music server not set – nobody may connect)" : " (only " + allow + ")")
                     + (serialProblem.isEmpty() ? "" : " – WARNING serial flags wrong: " + serialProblem);
             Log.i("zigbee bridge: " + status);
             while (run) {

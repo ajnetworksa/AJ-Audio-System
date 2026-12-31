@@ -210,7 +210,7 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
     private void buildHome() {
         DashHub hub = hub();
         LinearLayout c = card(null);
-        EditText haUrl = field(c, "Home Assistant address", cfg.haUrlRaw(), "empty = http://" + cfg.host() + " (port 8123 or 80 found automatically)", false);
+        EditText haUrl = field(c, "Home Assistant address", cfg.haUrlRaw(), cfg.hasServer() ? "empty = http://" + cfg.host() + " (port 8123 or 80 found automatically)" : "e.g. http://192.168.1.10:8123", false);
         EditText haTok = field(c, "Advanced: Home Assistant token", "", cfg.haToken().isEmpty() ? "paste a token instead of signing in" : "saved – paste a new one to replace", true);
         // this panel's room: HA areas (auto = matched by panel name)
         java.util.List<String[]> areas = new java.util.ArrayList<>();
@@ -327,7 +327,23 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
 
     private void buildMusic() {
         LinearLayout c = card(null);
-        EditText host = field(c, "Music server (Music Assistant) address", cfg.host(), "192.168.8.5", false);
+        EditText host = field(c, "Music server (Music Assistant) address", cfg.host(), Lang.tr("e.g. 192.168.1.10 – or tap Find"), false);
+        Button find = plain(c, Lang.tr("Find the music server on this network"));
+        find.setOnClickListener(v -> {
+            find.setEnabled(false); find.setText(Lang.tr("Searching this network…"));
+            new Thread(() -> {
+                java.util.List<String> found = FindServer.scan();
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    find.setEnabled(true); find.setText(Lang.tr("Find the music server on this network"));
+                    if (found.isEmpty()) { Toast.makeText(this, Lang.tr("No Music Assistant found on this network. Type its address."), Toast.LENGTH_LONG).show(); return; }
+                    if (found.size() == 1) { host.setText(found.get(0)); Toast.makeText(this, Lang.tr("Found – tap Save & connect"), Toast.LENGTH_LONG).show(); return; }
+                    String[] ips = found.toArray(new String[0]);
+                    new android.app.AlertDialog.Builder(this).setTitle(Lang.tr("Which music server?"))
+                            .setItems(ips, (d, w) -> host.setText(ips[w])).show();
+                });
+            }, "find-server").start();
+        });
         EditText name = field(c, "Panel name", cfg.name(), "", false);
         EditText lat = field(c, "Latency trim (ms, + = later)", String.valueOf(cfg.latencyMs()), "0", false);
         lat.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);

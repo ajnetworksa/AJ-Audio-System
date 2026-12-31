@@ -13,9 +13,18 @@ import java.util.Collections;
 public class Cfg {
     private final SharedPreferences p;
     private final Context c;
-    public Cfg(Context c) { this.c = c.getApplicationContext(); p = this.c.getSharedPreferences("ajpanel", Context.MODE_PRIVATE); }
+    /** panels set up before 0.23.0 may never have saved a server address – they used this one */
+    private static final String OLD_DEFAULT_HOST = "192.168.8.5";
+    public Cfg(Context c) {
+        this.c = c.getApplicationContext(); p = this.c.getSharedPreferences("ajpanel", Context.MODE_PRIVATE);
+        // keep such panels connected: write the old default once, only when the panel was already signed in
+        if (!p.contains("host") && (!p.getString("token", "").isEmpty() || !p.getString("ha_token", "").isEmpty()))
+            p.edit().putString("host", OLD_DEFAULT_HOST).apply();
+    }
 
-    public String host()       { return p.getString("host", "192.168.8.5"); }
+    /** music server (Music Assistant) address; "" = not set up yet (Settings → Find, or the Installer) */
+    public String host()       { return p.getString("host", "").trim(); }
+    public boolean hasServer() { return !host().isEmpty(); }
     public int maPort()        { return p.getInt("ma_port", 8095); }
     public int snapPort()      { return p.getInt("snap_port", 1704); }
     public String token()      { return p.getString("token", ""); }
@@ -40,7 +49,9 @@ public class Cfg {
     public int zigbeeBaud()     { int b = p.getInt("zigbee_baud", 115200); return b > 0 ? b : 115200; }
     public boolean zigbeeRtsCts() { return !"none".equals(p.getString("zigbee_flow", "rtscts")); }
     /** only this address may connect (default: the music server = Home Assistant); "any" = everyone on the network, "ha"/empty = default */
-    public String zigbeeAllow() { String a = p.getString("zigbee_allow", ""); return a.equals("any") ? "" : a.isEmpty() || a.equals("ha") ? host() : a; }
+    public String zigbeeAllow() { String a = p.getString("zigbee_allow", ""); if (a.equals("any")) return "";
+        if (a.isEmpty() || a.equals("ha")) return hasServer() ? host() : "none";   // no server yet: nobody may connect
+        return a; }
     /** floating Share button over other apps (YouTube …) */
     public boolean shareBubble() { return p.getBoolean("share_bubble", true); }
     public int shareBubbleY()    { return p.getInt("share_bubble_y", -1); }
@@ -59,7 +70,7 @@ public class Cfg {
     // ------------------------------------------------------------------ smart-home dashboard (HomeActivity)
     /** Home Assistant address; default = the music server (same Pi) – port found automatically (8123, or 80 on new
      *  Home Assistant OS installs since 2026.8) */
-    public String haUrl()   { String u = p.getString("ha_url", ""); return u.isEmpty() ? "http://" + host() : u; }
+    public String haUrl()   { String u = p.getString("ha_url", ""); return u.isEmpty() && hasServer() ? "http://" + host() : u; }
     /** HA long-lived access token (typed/pasted on the panel or sent by the Installer) – never logged */
     /** Home Assistant user this panel signed in as (labels "AJ <user>" decide what it shows) */
     public String haUser() { return p.getString("ha_user", ""); }

@@ -134,7 +134,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
         if (!sig.equals(snapSig)) {   // only restart audio when its settings changed
             snapSig = sig;
             snap.stop();
-            if (cfg.player()) snap.start();
+            if (cfg.player() && cfg.hasServer()) snap.start();
         }
         applyZigbee();
         if (hub != null) hub.sync();
@@ -148,6 +148,15 @@ public class PanelService extends Service implements SnapProcess.Listener {
 
     private void pollLoop() {
         while (running) {
+            if (!cfg.hasServer()) {   // not set up yet: nothing to ask, just show the hint
+                NowPlaying blank = new NowPlaying();
+                boolean ch = !"unset".equals(lastKey);
+                now = blank; art = null;
+                main.post(() -> publish(blank, null, ch));
+                lastKey = "unset";
+                try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
+                continue;
+            }
             NowPlaying n = NowPlaying.fetch(ma, cfg.maPlayerId());
             Bitmap a = n.active() ? Art.get(cfg, n.imageUrl) : null;
             if (cfg.vendorBridge()) bridge.update(n);
@@ -223,6 +232,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
     }
 
     String statusLine(NowPlaying n) {
+        if (!cfg.hasServer()) return "Music server not set – Settings → Music → Find, or use the Installer app";
         if (n.error.equals("login needed")) return "Login needed (open AJ Panel → Settings, or deploy script)";
         if (!n.serverOk) return "Server " + cfg.host() + " not reachable" + (n.error.isEmpty() ? "" : " (" + n.error + ")");
         if (!n.registered && cfg.paired()) return "Speaker “" + cfg.speakerName() + "” is not reachable (power / network?)";

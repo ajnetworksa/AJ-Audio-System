@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Music Assistant HTTP API client (POST /api, Bearer token). Call from a background thread. */
 public class Ma {
-    public volatile String base;     // e.g. http://192.168.8.5:8095
+    public volatile String base;     // e.g. http://192.168.1.10:8095
     public volatile String token;
 
     public Ma(String base, String token) { this.base = base; this.token = token; }

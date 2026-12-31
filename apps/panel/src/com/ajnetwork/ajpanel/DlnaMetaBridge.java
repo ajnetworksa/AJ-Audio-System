@@ -209,10 +209,9 @@ public class DlnaMetaBridge {
     }
 
     private static String localIp() {
-        try (DatagramSocket s = new DatagramSocket()) {
-            s.connect(InetAddress.getByName("192.168.8.1"), 9);
-            return s.getLocalAddress().getHostAddress();
-        } catch (Exception e) { return ""; }
+        // this panel's own LAN address (no packet is sent; works on any network)
+        for (String ip : FindServer.myIps()) if (!FindServer.prefixes(java.util.Collections.singleton(ip)).isEmpty()) return ip;
+        return "";
     }
 
     // ---------------- silent mp3 ----------------

@@ -431,6 +431,12 @@ public class HaTest {
         toRadio.reset(); byte[] cmd = AshRelay.encode(new int[]{0x00, 1, 2, 3}, 4); ar.fromHost(cmd, cmd.length);
         check(Arrays.equals(AshRelay.encode(new int[]{0x01, 1, 2, 3}, 4), toRadio.toByteArray()), "zigbee relay: commands carry the panel's confirmation number");
 
+        // 0.23: find the music server on the network instead of a fixed address
+        check(FindServer.looksLikeMa("{\"server_id\":\"abc\",\"server_version\":\"2.10.9\",\"base_url\":\"http://x:8095\"}", null), "find server: /info of Music Assistant");
+        check(FindServer.looksLikeMa(null, "<!DOCTYPE html><html><head><title>Music Assistant</title>"), "find server: its web page");
+        check(!FindServer.looksLikeMa("{\"app\":\"AJ Panel\"}", "<title>Home Assistant</title>"), "find server: other devices are not taken");
+        check(FindServer.prefixes(Arrays.asList("192.168.1.23", "10.0.0.5", "8.8.8.8", "172.20.1.2", "172.40.1.2", "x")).equals(Arrays.asList("192.168.1", "10.0.0", "172.20.1")), "find server: only private subnets");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
