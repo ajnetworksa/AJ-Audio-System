@@ -23,7 +23,7 @@ $root = Join-Path $PSScriptRoot "zigbee_backup"
 $sock = "socket://$($panel):6638"
 
 function A([string]$cmd) { (& $ADB -s $dev shell $cmd 2>&1 | Out-String).Trim() }
-function Cfg([string]$extras) { A "am broadcast -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.CONFIG $extras" | Out-Null }
+function Cfg([string]$extras) { A "am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.CONFIG $extras" | Out-Null }
 function Info { try { Invoke-RestMethod "http://$($panel):8766/api/info" -TimeoutSec 5 } catch { $null } }
 function LastBackup { Get-ChildItem $root -Directory -Filter "$($panel)_*" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1 }
 

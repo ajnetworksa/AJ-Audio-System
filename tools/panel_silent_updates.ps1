@@ -15,7 +15,7 @@ foreach ($ip in $panels.Split(",")) {
   & $ADB connect $dev | Out-Null
   if ((& $ADB -s $dev get-state 2>$null) -ne "device") { Write-Host "  not reachable over adb" -ForegroundColor Yellow; continue }
   if ($off) {
-    & $ADB -s $dev shell am broadcast -n "$PKG/.BootReceiver" -a "$PKG.RELEASE_OWNER" | Out-Null
+    & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.RELEASE_OWNER" | Out-Null
     Start-Sleep 2
   } else {
     # dpm answers on stderr; keep only its first line (no PowerShell error block)
@@ -24,7 +24,7 @@ foreach ($ip in $panels.Split(",")) {
     if ($r -match "accounts") {
       Write-Host "  -> panel has system accounts (Judian): using the panel's own adb instead - tap ALLOW on the panel (tick 'Always allow')" -ForegroundColor Yellow
       # quoted: unquoted $PKG.ADB_PAIR is read by PowerShell as a property of $PKG (empty) -> "Argument expected after -a"
-      & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.ADB_PAIR" | Out-Null
+      & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.ADB_PAIR" | Out-Null
       for ($i = 0; $i -lt 30; $i++) {          # up to 60 s for the tap on the panel
         Start-Sleep 2
         try { $st = [string](Invoke-RestMethod "http://$($ip):8766/api/info" -TimeoutSec 3).adb_pair } catch { $st = "" }

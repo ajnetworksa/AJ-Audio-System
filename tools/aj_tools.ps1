@@ -53,7 +53,7 @@ while ($true) {
     "3" { $ps = @(Pick "Silent updates on:"); if ($ps.Count) { Run "panel_silent_updates.bat" ("-panels `"" + (($ps | ForEach-Object { $_.ip }) -join ",") + "`"") } }
     "4" { $ph = Read-Host "Phone connected by USB too? (y/n)"; $ps = @(Panels); Run "collect_logs.bat" ("-panels `"" + (($ps | ForEach-Object { $_.ip }) -join ",") + "`"" + $(if ($ph -eq "y") { " -phone" } else { "" })) }
     "5" { foreach ($p in (Pick "Locate:")) { try { Invoke-RestMethod -Method Post "http://$($p.ip):8766/api/locate" -TimeoutSec 5 | Out-Null; Write-Host "  $($p.name) flashes + beeps for 30 s" } catch { Write-Host "  $($p.name): $_" -ForegroundColor Yellow } } }
-    "6" { foreach ($p in (Pick "Restart AJ Panel on:")) { & $ADB connect "$($p.ip):5555" | Out-Null; & $ADB -s "$($p.ip):5555" shell "am force-stop com.ajnetwork.ajpanel; sleep 1; am broadcast -f 32 -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.START" | Out-Null; Write-Host "  $($p.name) restarted" } }
+    "6" { foreach ($p in (Pick "Restart AJ Panel on:")) { & $ADB connect "$($p.ip):5555" | Out-Null; & $ADB -s "$($p.ip):5555" shell "am force-stop com.ajnetwork.ajpanel; sleep 1; am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.START" | Out-Null; Write-Host "  $($p.name) restarted" } }
     "7" { foreach ($p in (Pick "Reboot:")) { & $ADB connect "$($p.ip):5555" | Out-Null; & $ADB -s "$($p.ip):5555" reboot; Write-Host "  $($p.name) rebooting (1-2 min)" } }
     "8" {
       $ps = @(Pick "Zigbee panel:"); if (-not $ps.Count) { continue }
@@ -125,7 +125,7 @@ while ($true) {
         $pw = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
         $w = Read-Host "Sign in to: Enter = music + home, m = music only, h = home only"
         $which = @{ m = "music"; h = "home" }[$w]; if (-not $which) { $which = "both" }
-        $login = "am broadcast -f 32 -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.LOGIN --es user '" + ($usr -replace "'", "") + "' --es pass '" + ($pw -replace "'", "'\''") + "' --es which $which"
+        $login = "am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.LOGIN --es user '" + ($usr -replace "'", "") + "' --es pass '" + ($pw -replace "'", "'\''") + "' --es which $which"
       }
       $look = Read-Host "Look: a = auto (pearl by day), g = graphite, p = pearl (Enter = keep)"
       $lk = @{ a = "auto"; g = "graphite"; p = "pearl" }[$look]; if ($lk) { $x += "--es look $lk" }
@@ -140,7 +140,7 @@ while ($true) {
       if (-not $x.Count -and -not $login) { Write-Host "  nothing to change"; continue }
       foreach ($p in $ps) {
         $d = "$($p.ip):5555"; & $ADB connect $d | Out-Null
-        if ($x.Count) { & $ADB -s $d shell ("am broadcast -f 32 -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.CONFIG " + ($x -join " ")) | Out-Null }
+        if ($x.Count) { & $ADB -s $d shell ("am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.CONFIG " + ($x -join " ")) | Out-Null }
         if ($login) { & $ADB -s $d shell $login | Out-Null; Start-Sleep 6 }
         Start-Sleep 2
         try { $i = Invoke-RestMethod "http://$($p.ip):8766/api/info" -TimeoutSec 4; Write-Host ("  {0}: Home Assistant {1} (user {5}), look {2}, language {3}, {4} tiles" -f $p.name, $i.ha, $i.look, $i.lang, $i.dash_tiles, $(if ($i.ha_user) { $i.ha_user } else { "-" })) }

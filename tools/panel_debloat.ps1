@@ -100,7 +100,7 @@ foreach ($ip in $panels.Split(",")) {
   if ($stage -ge 2) {
     # AJ Panel must be the home screen BEFORE the vendor launcher goes, or the panel has no home screen
     # adb may not switch a single component of an app on (Android 8+), so AJ Panel 0.19.0+ does it itself (BUG-052)
-    Sh $dev "am broadcast -f 32 -n $PKG/.BootReceiver -a $PKG.HOME_ON" | Out-Null
+    Sh $dev "am broadcast -f 32 -p $PKG -a $PKG.HOME_ON" | Out-Null
     Start-Sleep 2
     if ((Sh $dev "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME") -notmatch [regex]::Escape($PKG)) {
       Write-Host "  AJ Panel does not offer a home screen - AJ Panel 0.19.0 or newer needed. Stage 2 stopped, nothing removed." -ForegroundColor Red; "stage 2 stopped: no HomeAlias" | Out-File -Append $log -Encoding utf8; continue }

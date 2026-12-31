@@ -21,7 +21,7 @@ function Sh([string]$dev, [string]$cmd) { (& $ADB -s $dev shell $cmd 2>&1 | Out-
 
 # topic -> shell commands (all read-only)
 $topics = [ordered]@{
-  "01_device"     = @("getprop ro.product.manufacturer; getprop ro.product.brand; getprop ro.product.model; getprop ro.product.device; getprop ro.board.platform; getprop ro.hardware; getprop ro.build.fingerprint", "getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.version.security_patch; getprop ro.build.display.id; getprop ro.product.cpu.abilist", "uname -a", "getenforce")
+  "01_device"     = @("getprop ro.product.manufacturer; getprop ro.product.brand; getprop ro.product.model; getprop ro.product.device; getprop ro.board.platform; getprop ro.hardware; getprop ro.build.fingerprint", "getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.version.security_patch; getprop ro.adb.secure; getprop service.adb.tcp.port; getprop persist.adb.tcp.port; getprop ro.build.display.id; getprop ro.product.cpu.abilist", "uname -a", "getenforce")
   "02_cpu"        = @("cat /proc/cpuinfo", "for c in /sys/devices/system/cpu/cpu[0-9]*; do echo `$c `$(cat `$c/cpufreq/cpuinfo_min_freq 2>/dev/null) `$(cat `$c/cpufreq/cpuinfo_max_freq 2>/dev/null) `$(cat `$c/cpufreq/scaling_governor 2>/dev/null); done", "cat /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null")
   "03_memory"     = @("cat /proc/meminfo", "dumpsys meminfo | head -60", "getprop dalvik.vm.heapsize; getprop dalvik.vm.heapgrowthlimit; getprop ro.config.low_ram; getprop ro.sys.fw.bg_apps_limit")
   "04_storage"    = @("df -h", "cat /proc/partitions")

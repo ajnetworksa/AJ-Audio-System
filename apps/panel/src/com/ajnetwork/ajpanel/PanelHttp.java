@@ -27,12 +27,12 @@ import java.util.Map;
  *  GET  /chime.wav             public: test sound (MA plays it through the sync player = full path test)
  *  GET  /api/log               admin
  *  POST /api/restart           admin: restart the sync player
- *  POST /api/settings?name=&latency=&overlay=&system_volume=   admin
+ *  POST /api/settings          admin: body {"name":…,"latency":…,"overlay":…,"system_volume":…} – JSON body only (0.24.0)
  *  POST /api/update?url=       admin: download an APK and ask to install it (one tap on the panel)
  *  POST /api/install           admin: body = APK file (picked in the Installer app), same confirm on the panel
- *  POST /api/settings?host=&token=…  also from an admin of the NEW server while the panel is not connected anywhere (first set-up)
- *  POST /api/settings?ha_url=&ha_token=&look=auto|graphite|pearl&lang=en|ar&owner_en=&owner_ar=&owner_show=&saver_min=&area=
- *                     &pin_owner=&pin_installer=&dashboard=true|false     admin: smart-home dashboard (values never logged)
+ *  POST /api/settings  {"host":…,"token":…}  also from an admin of the NEW server while the panel is not connected anywhere (first set-up)
+ *  POST /api/settings  {"ha_url":…,"ha_token":…,"look":"auto|graphite|pearl","lang":"en|ar","owner_en":…,"owner_ar":…,"owner_show":…,
+ *                       "saver_min":…,"area":…,"pin_owner":…,"pin_installer":…,"dashboard":true|false}   admin (values never logged)
  *  GET  /api/dashboard           admin: generated layout + this panel's and the site's dashboard settings (Installer editor)
  *  POST /api/dashboard           admin: body {"panel":{…},"site":{…}} replaces those settings (saved in Home Assistant too)
  *  POST /api/login               admin: body {"user":"…","pass":"…","which":"both|music|home"} – panel signs in, keeps only tokens
@@ -40,8 +40,8 @@ import java.util.Map;
  * the panel checks the token with MA (auth/me) – no extra passwords.
  * Security (0.16.2, review 2026-12-12): no CORS – requests a web page makes (Origin / Sec-Fetch-Site header) are refused
  * (403), so a page opened on a phone at home cannot read /api/info or press /api/locate, /api/repair_aria; a URL typed in
- * the browser still works; GET /art.jpg and /chime.wav stay open (Music Assistant's web UI shows the cover). /api/settings takes its values from a JSON body {"token":…, "ha_token":…} (query string still
- * accepted for one release – older Installer). 10 failed admin checks from one address in 5 min → 429 for the rest.
+ * the browser still works; GET /art.jpg and /chime.wav stay open (Music Assistant's web UI shows the cover). /api/settings takes its values from a JSON body {"token":…, "ha_token":…} – the query string is
+ * ignored since 0.24.0 (tokens in an address end up in logs; Installer ≥ 0.6.0 sends the body). 10 failed admin checks from one address in 5 min → 429 for the rest.
  */
 public class PanelHttp {
     public static final int PORT = 8766;
@@ -161,7 +161,8 @@ public class PanelHttp {
             boolean publicFile = method.equals("GET") && (path.equals("/art.jpg") || path.equals("/chime.wav"));
             if ((fromPage && !publicFile) || method.equals("OPTIONS")) { reply(o, 403, "text/plain", "not for web pages".getBytes(StandardCharsets.UTF_8)); return; }
             if (blocked(ip)) { reply(o, 429, "text/plain", "too many failed admin checks – wait 5 minutes".getBytes(StandardCharsets.UTF_8)); return; }
-            // /api/settings: values (tokens!) in a JSON body; the query string stays as fallback for one release
+            // /api/settings: values (tokens!) only in a JSON body, never in the address
+            if (path.equals("/api/settings")) args.clear();
             if (path.equals("/api/settings") && method.equals("POST") && bodyLen > 0 && bodyLen < 65536) {
                 byte[] body = new byte[(int) bodyLen]; int got = 0;
                 while (got < bodyLen) { int n = in.read(body, got, (int) bodyLen - got); if (n < 0) break; got += n; }
@@ -210,6 +211,7 @@ public class PanelHttp {
                     svc.snap.restart();
                     ok(o); return;
                 case "/api/settings":
+                    if (args.isEmpty()) { reply(o, 400, "text/plain; charset=utf-8", "send the values as a JSON body".getBytes(StandardCharsets.UTF_8)); return; }
                     applySettings(args);
                     ok(o); return;
                 case "/api/install": {

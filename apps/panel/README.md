@@ -21,8 +21,8 @@ Install + configure all panels: `tools\deploy_ajpanel.bat` (see header of the .p
 
 ## adb control
 ```
-am broadcast -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.CONFIG --es host 192.168.8.5 --es token <MA token> --es name P8_EN
-am broadcast -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.STOP
+am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.CONFIG --es host 192.168.8.5 --es token <MA token> --es name P8_EN
+am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.STOP
 logcat -s AJPanel
 ```
 ## Next

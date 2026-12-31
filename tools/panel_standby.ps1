@@ -18,7 +18,7 @@ foreach ($ip in $panels.Split(",")) {
   if ((& $ADB -s $dev get-state 2>$null) -ne "device") { Write-Host "  not reachable over adb" -ForegroundColor Yellow; continue }
   $m = [regex]::Match((& $ADB -s $dev shell dumpsys package $PKG | Out-String), "versionName=([0-9.]+)")
   if (-not $m.Success -or [version]$m.Groups[1].Value -lt [version]"0.20.0") { Write-Host "  needs AJ Panel 0.20.0 (panel has '$($m.Groups[1].Value)')" -ForegroundColor Yellow; continue }
-  $cast = "am broadcast -f 32 -n $PKG/.BootReceiver -a $PKG.STANDBY"
+  $cast = "am broadcast -f 32 -p $PKG -a $PKG.STANDBY"
   if ($clear) { Write-Host "  $((& $ADB -s $dev shell "$cast --ez clear true" | Out-String).Trim())"; continue }
   $src = $file
   if (-not $src) {

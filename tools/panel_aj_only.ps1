@@ -15,7 +15,7 @@ $dir = Join-Path $PSScriptRoot "aj_only"; New-Item -ItemType Directory -Force $d
 
 function Say([string]$t, [string]$c = "Gray") { Write-Host "  $t" -ForegroundColor $c; "  $t" | Out-File -Append $script:log -Encoding utf8 }
 function Sh([string]$cmd) { (& $ADB -s $script:dev shell $cmd 2>&1 | Out-String).Trim() }
-function Cast([string]$action, [string]$extra = "") { Sh "am broadcast -f 32 -n $PKG/.BootReceiver -a $PKG.$action $extra" | Out-Null }
+function Cast([string]$action, [string]$extra = "") { Sh "am broadcast -f 32 -p $PKG -a $PKG.$action $extra" | Out-Null }
 function HomeApp { ((Sh "cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN") -split "`n")[-1].Split("/")[0].Trim() }
 function PanelVer { $m = [regex]::Match((Sh "dumpsys package $PKG"), "versionName=([0-9.]+)"); if ($m.Success) { [version]$m.Groups[1].Value } else { $null } }
 function Owner { (Sh "dumpsys device_policy") -match "(?s)Device Owner:.{0,200}$([regex]::Escape($PKG))" }

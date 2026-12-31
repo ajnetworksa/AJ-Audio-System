@@ -98,7 +98,7 @@ foreach ($entry in $panels.Split(",")) {
   Write-Host "`n=== $ip ($name) ==="
   if (IsNet $ip) { & $ADB connect $dev | Tee-Object -Append $log } else { "USB device $ip" | Tee-Object -Append $log }
   if ($uninstall) {
-    & $ADB -s $dev shell am broadcast -n "$PKG/.BootReceiver" -a "$PKG.STOP" | Out-Null
+    & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.STOP" | Out-Null
     & $ADB -s $dev uninstall $PKG | Tee-Object -Append $log
     & $ADB -s $dev shell pm enable de.badaix.snapcast | Tee-Object -Append $log
     continue
@@ -128,7 +128,7 @@ foreach ($entry in $panels.Split(",")) {
   else {
     # Judian panels have system accounts -> no device owner; AJ Panel then installs its updates over the panel's own adb
     Write-Host "silent updates: tap ALLOW on the panel screen now (tick 'Always allow') - one time only" -ForegroundColor Yellow
-    & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.ADB_PAIR" | Out-Null
+    & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.ADB_PAIR" | Out-Null
   }
   "device owner: $($own.Trim().Split([char]10)[0])" | Out-File -Append $log -Encoding utf8
 
@@ -140,7 +140,7 @@ foreach ($entry in $panels.Split(",")) {
 
   # configure + start
   # -f 32 = FLAG_INCLUDE_STOPPED_PACKAGES (app was never opened yet)
-  $cfg = @("shell", "am", "broadcast", "-f", "32", "-n", "$PKG/.BootReceiver", "-a", "$PKG.CONFIG", "--es", "host", $ma, "--es", "name", "'$name'")
+  $cfg = @("shell", "am", "broadcast", "-f", "32", "-p", $PKG, "-a", "$PKG.CONFIG", "--es", "host", $ma, "--es", "name", "'$name'")
   # stable Music Assistant player id from the Wi-Fi/LAN MAC (used only if the panel has no id yet, e.g. after a reinstall)
   $mac = (& $ADB -s $dev shell "cat /sys/class/net/wlan0/address 2>/dev/null || cat /sys/class/net/eth0/address 2>/dev/null" | Select-Object -First 1)
   if ($mac -and ("$mac".Trim().ToLower() -match '^([0-9a-f]{2}:){5}[0-9a-f]{2}$')) {
@@ -152,7 +152,7 @@ foreach ($entry in $panels.Split(",")) {
   if ($pass -ne "") {
     # panel logs in once and keeps only a long-lived token (password not stored on the panel, not written to the log)
     $q = "'" + $pass.Replace("'", "'\''") + "'"
-    & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.LOGIN" --es user "'$user'" --es pass $q | Out-Null
+    & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.LOGIN" --es user "'$user'" --es pass $q | Out-Null
   }
   $judian = (& $ADB -s $dev shell pm list packages com.judian.jdmediarender) -match "jdmediarender"
   if ($judian) {
@@ -161,12 +161,12 @@ foreach ($entry in $panels.Split(",")) {
     "judian panel: background mode" | Out-File -Append $log -Encoding utf8
   } else {
     if ($asHome) {
-      & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.HOME_ON" | Tee-Object -Append $log
+      & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.HOME_ON" | Tee-Object -Append $log
       & $ADB -s $dev shell cmd package set-home-activity "$PKG/.HomeAlias" | Tee-Object -Append $log
       Write-Host "AJ Panel is now the home screen (Home button opens it). Undo with -restoreHome"
     }
     if ($restoreHome) {
-      & $ADB -s $dev shell am broadcast -f 32 -n "$PKG/.BootReceiver" -a "$PKG.HOME_ON" --ez on false | Tee-Object -Append $log
+      & $ADB -s $dev shell am broadcast -f 32 -p $PKG -a "$PKG.HOME_ON" --ez on false | Tee-Object -Append $log
       Write-Host "Vendor home screen restored (press Home once and pick it if Android asks)"
     }
     & $ADB -s $dev shell am start -n "$PKG/.MainActivity" | Tee-Object -Append $log

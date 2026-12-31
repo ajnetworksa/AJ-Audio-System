@@ -13,7 +13,7 @@ $log = Join-Path $dir "$($panel)_z2m.txt"
 "==== $(Get-Date -Format s) panel $panel ha '$ha'" | Out-File -Append $log -Encoding utf8
 function Say([string]$t, [string]$c = "Gray") { Write-Host $t -ForegroundColor $c; $t | Out-File -Append $log -Encoding utf8 }
 function A([string]$cmd) { (& $ADB -s $dev shell $cmd 2>&1 | Out-String).Trim() }
-function Cfg([string]$x) { A "am broadcast -f 32 -n $PKG/.BootReceiver -a $PKG.CONFIG $x" | Out-Null }
+function Cfg([string]$x) { A "am broadcast -f 32 -p $PKG -a $PKG.CONFIG $x" | Out-Null }
 function Info { try { Invoke-RestMethod "http://$($panel):8766/api/info" -TimeoutSec 5 } catch { $null } }
 
 # ---- ASH / EZSP (Silicon Labs UG101): just enough for "reset" and "which version are you"

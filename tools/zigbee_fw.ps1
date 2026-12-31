@@ -48,7 +48,7 @@ $venv = Join-Path $PSScriptRoot ".zigpy-venv"
 $vpy = Join-Path $venv "Scripts\python.exe"
 
 function A([string]$cmd) { (& $ADB -s $dev shell $cmd 2>&1 | Out-String).Trim() }
-function Cfg([string]$extras) { A "am broadcast -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.CONFIG $extras" | Out-Null }
+function Cfg([string]$extras) { A "am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.CONFIG $extras" | Out-Null }
 function Info { try { Invoke-RestMethod "http://$($panel):8766/api/info" -TimeoutSec 5 } catch { $null } }
 function Stop-Here([string]$msg) { Write-Host $msg -ForegroundColor Red; Cfg "--es zigbee_allow ha --es zigbee_flow $flow --ei zigbee_baud $baud"; exit 1 }
 

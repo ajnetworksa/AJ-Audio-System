@@ -216,7 +216,7 @@ class _PanelToolsPageState extends State<PanelToolsPage> {
               'The AJ Panel on this panel was built with another key. Remove it and install the new one? The panel keeps its room (player id) – you only connect it again here.',
               ok: 'Replace');
           if (!ok) throw 'Not replaced';
-          await sh('am broadcast -n $_pkg/.BootReceiver -a $_pkg.RELEASE_OWNER; sleep 1; pm uninstall $_pkg');
+          await sh('am broadcast -f 32 -p $_pkg -a $_pkg.RELEASE_OWNER; sleep 1; pm uninstall $_pkg');
           r = await Adb.install(ip, path);
         }
         say(r.trim().isEmpty ? '(no answer)' : r.trim());
@@ -239,7 +239,7 @@ class _PanelToolsPageState extends State<PanelToolsPage> {
     final token = await api.panelToken(n);
     final repair = await api.repairToken();
     final port = Uri.parse(api.base).port;
-    final args = StringBuffer('am broadcast -f 32 -n $_pkg/.BootReceiver -a $_pkg.CONFIG --es host ${_q(api.host)} --ei ma_port $port --es name ${_q(n)} --es token ${_q(token)}');
+    final args = StringBuffer('am broadcast -f 32 -p $_pkg -a $_pkg.CONFIG --es host ${_q(api.host)} --ei ma_port $port --es name ${_q(n)} --es token ${_q(token)}');
     if (repair != null) args.write(' --es repair_token ${_q(repair)}');
     if (RegExp(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$').hasMatch(mac) && mac != '00:00:00:00:00:00' && mac != '02:00:00:00:00:00') {
       args.write(' --es host_id_default ajpanel_${mac.replaceAll(':', '')}');
@@ -253,12 +253,12 @@ class _PanelToolsPageState extends State<PanelToolsPage> {
         if (on) {
           say(await enableSilent(ip, api.token));
         } else {
-          await sh('am broadcast -n $_pkg/.BootReceiver -a $_pkg.RELEASE_OWNER');
+          await sh('am broadcast -f 32 -p $_pkg -a $_pkg.RELEASE_OWNER');
         }
       });
 
   Future<void> restartApp() => run('Restart AJ Panel', () async {
-        await sh('am force-stop $_pkg; sleep 1; am broadcast -f 32 -n $_pkg/.BootReceiver -a $_pkg.START');
+        await sh('am force-stop $_pkg; sleep 1; am broadcast -f 32 -p $_pkg -a $_pkg.START');
       });
 
   Future<void> reboot() async {
@@ -296,7 +296,7 @@ class _PanelToolsPageState extends State<PanelToolsPage> {
       say('backup saved (${bytes.length} bytes) – keep it: "Share backup" below');
       lastBackup = f.path;
       await sh('am force-stop $_gateway; pm disable-user --user 0 $_gateway; '
-          'am broadcast -f 32 -n $_pkg/.BootReceiver -a $_pkg.CONFIG --ez zigbee_bridge true --es zigbee_allow ha');
+          'am broadcast -f 32 -p $_pkg -a $_pkg.CONFIG --ez zigbee_bridge true --es zigbee_allow ha');
       say('radio switched. In Home Assistant: Add integration → Zigbee Home Automation → Enter manually → EZSP → '
           'socket://$ip:6638, 115200 → Advanced → "Create a new network".');
     });
@@ -307,7 +307,7 @@ class _PanelToolsPageState extends State<PanelToolsPage> {
   Future<void> zigbeeToTuya() async {
     if (!await confirm(context, 'Back to Tuya / Smart Life?', 'Remove the ZHA integration in Home Assistant first. The panel restarts.', ok: 'Switch back')) return;
     await run('Zigbee → Tuya', () async {
-      await sh('am broadcast -f 32 -n $_pkg/.BootReceiver -a $_pkg.CONFIG --ez zigbee_bridge false; pm enable $_gateway');
+      await sh('am broadcast -f 32 -p $_pkg -a $_pkg.CONFIG --ez zigbee_bridge false; pm enable $_gateway');
       try { await sh('reboot'); } catch (_) {}
       say('panel restarting – Smart Life shows the gateway again in 2–3 minutes');
     });

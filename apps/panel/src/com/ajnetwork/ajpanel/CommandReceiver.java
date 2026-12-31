@@ -6,8 +6,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 
 /**
- * Starts AJ Panel at boot, and lets the deploy script configure it over adb:
- *   am broadcast -n com.ajnetwork.ajpanel/.BootReceiver -a com.ajnetwork.ajpanel.CONFIG
+ * Commands over adb (tools\\*.bat, AJ Installer). Protected with android.permission.DUMP: the adb shell holds it, other apps on the
+ * panel cannot – before 0.24.0 any app could send CONFIG and point the panel at another server.
+ *   am broadcast -f 32 -p com.ajnetwork.ajpanel -a com.ajnetwork.ajpanel.CONFIG
+ * ("-p" = addressed to the app, not to a class: works with every AJ Panel version)
  *      [--es host 192.168.8.5] [--es name "Living room"] [--es token <MA long-lived token>]
  *      [--es engine oboe|opensl] [--ei latency 0] [--ez overlay true] [--ez player true] [--es ma_player_id <id>]
  *      [--es host_id_default ajpanel_<mac>]   (player id, only if the panel has none yet)
@@ -20,7 +22,7 @@ import android.content.SharedPreferences;
  *       (logs in once, keeps only a long-lived token; the password is not stored)
  *   ... -a com.ajnetwork.ajpanel.STOP   (stop service + player)
  */
-public class BootReceiver extends BroadcastReceiver {
+public class CommandReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String a = i.getAction() == null ? "" : i.getAction();
         if (a.endsWith(".ADB_PAIR")) { LocalAdb.pair(c); return; }
