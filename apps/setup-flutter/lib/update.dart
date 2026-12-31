@@ -11,9 +11,12 @@ import 'main.dart';
 import 'ui.dart';
 
 /// Update many panels at once: newest release from GitHub, or an APK file picked on this phone.
+/// [guest] = opened from the sign-in page: no Music Assistant sign-in, so only the network install (adb) is used
+/// and the automatic-update schedule (needs an admin) is hidden.
 class BulkUpdatePage extends StatefulWidget {
   final Session s;
-  const BulkUpdatePage({super.key, required this.s});
+  final bool guest;
+  const BulkUpdatePage({super.key, required this.s, this.guest = false});
   @override
   State<BulkUpdatePage> createState() => _BulkUpdatePageState();
 }
@@ -39,12 +42,14 @@ class _BulkUpdatePageState extends State<BulkUpdatePage> {
     setState(() => loading = true);
     try {
       final known = <String>[];
-      try {
-        for (final p in await api.players()) {
-          final r = Room(p);
-          if (r.ip != null) known.add(r.ip!);
-        }
-      } catch (_) {}
+      if (!widget.guest) {
+        try {
+          for (final p in await api.players()) {
+            final r = Room(p);
+            if (r.ip != null) known.add(r.ip!);
+          }
+        } catch (_) {}
+      }
       final rel = await Releases.latestPanel(widget.s.repo);
       final found = (await Net.scan(extra: known)).where((f) => f.hasApp).toList();
       if (!mounted) return;
@@ -66,6 +71,13 @@ class _BulkUpdatePageState extends State<BulkUpdatePage> {
     if (withInfo.isEmpty) return 'Panels install fixes by themselves at night – set the schedule';
     final onN = withInfo.where((f) => f.info?['auto_update'] == true).length;
     return onN == 0 ? 'Off on all panels' : 'On for $onN of ${panels.length} panels · ${withInfo.first.info?['update_window']}';
+  }
+
+  String _adbHint(Object e) {
+    final m = '$e';
+    if (m.contains('refused')) return 'network debugging (port 5555) is off on this panel';
+    if (m.contains('timed out') || m.contains('not allow') || m.contains('unauthorized')) return 'tap "Allow" on the panel screen (tick "Always allow") and try again';
+    return m.length > 120 ? m.substring(0, 120) : m;
   }
 
   /// older than the newest release?
@@ -122,12 +134,18 @@ class _BulkUpdatePageState extends State<BulkUpdatePage> {
         if (!r.contains('Success')) throw r.trim().isEmpty ? 'no answer' : r.trim();
         // and make later updates (also the panel's own GitHub updates) silent too
         var extra = '';
-        if (f.info?['silent_update'] != true) {
+        if (f.info?['silent_update'] != true && !widget.guest) {
           await Future.delayed(const Duration(seconds: 8));   // new app version starting
           try { extra = ' · ${await enableSilent(f.ip, api.token)}'; } catch (_) {}
         }
         result[f.ip] = 'installed ✓ (restarts by itself)$extra';
       } catch (adbErr) {
+        if (widget.guest) {
+          // no sign-in: AJ Panel's own installer needs a Music Assistant admin, so only say what to do
+          result[f.ip] = 'not installed: ${_adbHint(adbErr)} – or sign in and update from there';
+          if (mounted) setState(() {});
+          continue;
+        }
         // fallback: hand the APK to AJ Panel's own installer (panel shows "Install" unless silent updates are on)
         try {
           await PanelApi.upload(f.ip, api.token, bytes!);
@@ -155,7 +173,9 @@ class _BulkUpdatePageState extends State<BulkUpdatePage> {
         onPressed: canRun ? run : null,
       ),
       children: [
-        Glass(
+        if (widget.guest)
+          const Glass(child: Text('Not signed in: panels are updated over the network (adb). A panel that never allowed this phone asks "Allow debugging?" once – tick "Always allow". The automatic-update schedule needs a sign-in.', style: TextStyle(color: C.sub, height: 1.4)))
+        else Glass(
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AutoUpdatePage(s: widget.s, panels: panels))).then((_) => load()),
           child: Row(children: [
             const IconBadge(Icons.schedule),

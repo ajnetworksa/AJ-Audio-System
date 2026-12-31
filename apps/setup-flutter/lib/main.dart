@@ -10,6 +10,7 @@ import 'scan.dart';
 import 'update.dart';
 import 'tools.dart';
 import 'updater.dart';
+import 'find_server.dart';
 
 void main() => runApp(const AjSetupApp());
 
@@ -46,7 +47,7 @@ class _StartState extends State<Start> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) async {
-      final api = Api(p.getString('base') ?? 'http://192.168.8.5:8095', p.getString('token') ?? '');
+      final api = Api(p.getString('base') ?? '', p.getString('token') ?? '');   // no fixed address: typed or found
       final ses = Session(api, p.getString('repo') ?? 'ajnetworksa/AJ-Audio-System');
       var ok = false;
       if (api.token.isNotEmpty) {
@@ -89,8 +90,37 @@ class _LoginPageState extends State<LoginPage> {
   final pass = TextEditingController();
   String error = '';
   bool busy = false;
+  bool finding = false;
+  String findNote = '';
+
+  /// look for Music Assistant on this phone's network and put its address in the field
+  Future<void> find() async {
+    setState(() { finding = true; error = ''; findNote = 'Searching this network…'; });
+    final found = await FindServer.scan(progress: (d, t) { if (mounted) setState(() => findNote = 'Searching this network… $d / $t'); });
+    if (!mounted) return;
+    setState(() { finding = false; findNote = ''; });
+    if (found.isEmpty) {
+      setState(() => error = 'No Music Assistant found on this network. Check that this phone is on the villa\'s Wi-Fi, or type the address.');
+      return;
+    }
+    var pick = found.first;
+    if (found.length > 1) {
+      final r = await showDialog<String>(
+          context: context,
+          builder: (c) => SimpleDialog(title: const Text('Which music server?'), children: [
+                for (final ip in found) SimpleDialogOption(onPressed: () => Navigator.pop(c, ip), child: Text(ip, style: const TextStyle(fontSize: 16))),
+              ]));
+      if (r == null) return;
+      pick = r;
+    }
+    setState(() => server.text = pick);
+  }
 
   Future<void> go() async {
+    if (server.text.trim().isEmpty) {
+      setState(() => error = 'Type the server address or tap "Find the server".');
+      return;
+    }
     setState(() { busy = true; error = ''; });
     try {
       var b = server.text.trim();
@@ -130,7 +160,9 @@ class _LoginPageState extends State<LoginPage> {
               const Text('Sign in once with a Music Assistant admin user. Clients never need this app.',
                   style: TextStyle(color: C.sub, height: 1.4)),
               const SizedBox(height: 28),
-              TextField(controller: server, decoration: const InputDecoration(labelText: 'Server address', hintText: '192.168.8.5')),
+              TextField(controller: server, decoration: const InputDecoration(labelText: 'Server address', hintText: 'e.g. 192.168.1.10')),
+              const SizedBox(height: 10),
+              OutlineBtn(label: finding ? findNote : 'Find the server on this network', icon: Icons.travel_explore, onPressed: finding || busy ? null : find),
               const SizedBox(height: 12),
               TextField(controller: user, decoration: const InputDecoration(labelText: 'Admin username')),
               const SizedBox(height: 12),
@@ -139,6 +171,16 @@ class _LoginPageState extends State<LoginPage> {
               GradButton(label: 'Sign in', icon: Icons.login, busy: busy, onPressed: go),
               if (error.isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 14), child: Text(error, style: const TextStyle(color: C.bad))),
+              const SizedBox(height: 30),
+              const Label('Only updating panels?'),
+              const Text('Update AJ Panel on the panels of this network without signing in – the phone needs the villa\'s Wi-Fi and internet.',
+                  style: TextStyle(color: C.sub, height: 1.4)),
+              const SizedBox(height: 10),
+              OutlineBtn(
+                label: 'Update panels without signing in',
+                icon: Icons.system_update_alt,
+                onPressed: busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => BulkUpdatePage(s: widget.s, guest: true))),
+              ),
             ]),
           ),
         ),

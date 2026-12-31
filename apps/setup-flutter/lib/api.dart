@@ -16,7 +16,7 @@ class ApiException implements Exception {
 
 /// Music Assistant API (POST /api, Bearer token)
 class Api {
-  String base; // http://192.168.8.5:8095
+  String base; // e.g. http://192.168.1.10:8095 (typed or found)
   String token;
   Api(this.base, this.token);
 
