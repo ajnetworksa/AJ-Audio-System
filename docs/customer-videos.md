@@ -35,7 +35,7 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 | B2 | **My playlists** | + on a song → new playlist (mine / shared) · My playlists tab · Play all | 0.12 | TODO |
 | B3 | **Group rooms / play everywhere** | Rooms button (or the room name) → Group sheet: tick rooms, saved groups (Whole House), per-room volume · take a break from the group · leave group | 0.5, 0.17.2 | TODO |
 | B4 | **YouTube in the rooms** | panel: YouTube app → Share → "Play in my rooms" · paste a link in Music search · phone: Share → AJ Audio Client | 0.13 | TODO |
-| B5 | **Android phone: install AJ Audio Client and sign in** | install the APK (allow unknown apps), server address, user/password, My room | client 0.8 | TODO |
+| B5 | **Android phone: install AJ Audio Client and sign in** | install the APK (allow unknown apps), **Find the server on this network** (or type the address), user/password, My room | client 0.8, 0.9 | TODO |
 | B6 | **Android phone: play from any app ("Play my phone")** | Play my phone card · Android's "Start recording?" question (Start) · Quick Settings tile · the "Play in my room?" notification (allow notification access once) · Stop | client 0.8 | TODO |
 | B7 | **Android phone: control my room** | My room card: play/pause, next, volume · Music tab: search, my playlists, play on a room | client 0.8 | TODO |
 | B8 | **Spotify on the speakers** | Spotify → devices icon → pick the room (Spotify Connect) | – | TODO |
@@ -51,7 +51,7 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 |---|---|---|---|---|
 | C1 | **No sound in a room** | room muted / volume 0 · room left the group / on a break · panel's own volume buttons · Settings → Status → Music / Sync player | 0.13.2 | TODO |
 | C2 | **Panel says "Home Assistant not connected" / tiles empty** | Settings → Status · Sign in again (Settings → Sign in) · check Wi-Fi / cable · restart the panel (power) | 0.13.3 | TODO |
-| C3 | **Phone can't find the music system** | same Wi-Fi as home · server address in the app · sign in again | client 0.8 | TODO |
+| C3 | **Phone can't find the music system** | same Wi-Fi as home · **Find the server on this network** · or type the server address · sign in again | client 0.8, 0.9 | TODO |
 | C4 | **"Play my phone" stops or stutters** | stay on home Wi-Fi · battery saver off for AJ Audio Client · it reconnects by itself (up to 90 s) · auto-stop after 2 min silence (setting) | client 0.8 | TODO |
 | C5 | **Door rings but the panel shows nothing / can't talk** | Door page → door station picture · microphone allowed · ask the installer if the panel has no Door page (Room Access) | 0.14 | TODO |
 | C6 | **Camera picture missing or slow** | wait for the picture (last one shows first) · Cameras page vs room page · tell the installer the camera name | 0.16 | TODO |

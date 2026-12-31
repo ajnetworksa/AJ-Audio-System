@@ -7,7 +7,9 @@ Design language: dark background, large touch targets (panel screens are 1024×6
 ## A. Phone app — "AJ Audio" (Android now, iOS later)
 
 ### A1. First run / login
-- Auto-discovers Music Assistant (`_mass._tcp`); fallback address field `http://192.168.8.5:8095`.
+- Server address starts **empty** (no built-in address since client 0.9.0). **Find the server on this network** searches the
+  phone's Wi-Fi subnet for Music Assistant (port 8095, `/info` or its web page) and fills the field; several found = pick one;
+  none = message "check the home Wi-Fi, or type the address".
 - Username + password (MA user). Token stored; long-press server line = log out.
 - Later (R6): only rooms/groups the user is allowed to use are shown.
 
@@ -104,6 +106,11 @@ Sonos-like music player, calm near-black, no gradients/emoji; vector icons drawn
 ## D. Installer app (new: "AJ Setup")
 For installers only; clients use AirPlay/Bluetooth to named groups (no app).
 - Sign in once with an MA **admin**; site overview: server OK, panels online, "needs attention" list.
+- Sign-in page (0.8.0): server address starts empty; **Find the server on this network** fills it (same search as the client app).
+  Below: **Only updating panels? → Update panels without signing in** – the Update panels page without a Music Assistant
+  sign-in: finds the panels on this Wi-Fi, shows each version against the newest GitHub release and installs over the
+  network debug port (adb, "Allow debugging?" once per phone). No automatic-update schedule and no fallback through AJ Panel
+  there (both need an admin).
 - **Rooms & panels**: rename (also AirPlay name), model/IP/app version/Wi-Fi quality, AirPlay receiver, show card on panel, max volume, delay trim, test sound, restart player, get panel log, update app.
 - **Groups**: name, rooms, AirPlay receiver, "rooms may take a break (max …)", start volume.
 - **Users & access**: MA users with allowed rooms/groups (`player_filter`), "may pause other people's music", guest join codes; protect the `panels` user.
@@ -252,3 +259,8 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
 - My playlists: "New playlist" button, tiles (Mine / Shared); tap = its songs with Back and **Play all**.
 - Only the signed-in user's playlists (`… (@user)`) and shared ones (`… (@all)`) are shown (INTEGRATION C15).
 
+## S. No fixed server address (AJ Panel 0.23.0, Installer 0.8.0, client 0.9.0)
+- **AJ Panel → Settings → Music:** address field empty on a new panel (hint "e.g. 192.168.1.10 – or tap Find"), button
+  **Find the music server on this network** (searching… → fills the field; several → list; none → message), then
+  **Save & connect** as before. Status line while empty: "Music server not set – Settings → Music → Find, or use the Installer app".
+  Panels that were already signed in keep their address (old default saved once).

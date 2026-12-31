@@ -61,7 +61,18 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
-### 2026-12-30
+### 2026-12-31
+- **No fixed server address (AJ Panel 0.23.0, Installer 0.8.0, client 0.9.0).** The apps started with our lab address
+  192.168.8.5; at a client that had to be deleted by hand. Now the address starts empty and **Find the server on this network**
+  searches the /24 subnet for Music Assistant (port 8095: `/info` with `server_id`, or its web page). Panels already signed in
+  keep their address (Cfg writes the old default once). With no server set the panel does not start the sync player and the
+  Zigbee port lets nobody in. DlnaMetaBridge no longer uses 192.168.8.1 to find its own IP.
+- **Installer: update panels without signing in** (sign-in page → "Update panels without signing in"): finds the panels on
+  the Wi-Fi, compares with the newest GitHub release, installs over adb (port 5555, "Allow debugging?" once). Panel admin
+  calls still need a Music Assistant admin (not weakened).
+- JVM tests: 4 new FindServer checks, all pass. Compiled only – **to check on the panels** (big landscape + 4" square,
+  English + Arabic, pearl): Settings → Music → Find; Installer sign-in page and guest update; client sign-in Find.
+
 - **AJ Panel 0.22.0 – Zigbee radio no longer depends on network timing (BUG-054, FIX-052).** P8 at .20 runs Zigbee2MQTT (HA at .3) with 7 devices; stopped twice. Next: watch `zigbee_link` for a week.
 
 ### 2026-12-29
