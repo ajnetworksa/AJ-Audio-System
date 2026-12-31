@@ -264,3 +264,10 @@ Tabs at the bottom: **Coordinator · Survey · Network · Report**; AJ navy/gree
   **Find the music server on this network** (searching… → fills the field; several → list; none → message), then
   **Save & connect** as before. Status line while empty: "Music server not set – Settings → Music → Find, or use the Installer app".
   Panels that were already signed in keep their address (old default saved once).
+
+## T. Same logic as the AJ Netweb dashboard (AJ Panel 0.24.0) – rules: `standards/DASHBOARD-RULES.md`
+- **Rooms:** the user's own room first, then the owner's order, then floor by floor. A room with sensors only has a card; its page shows
+  temperature, humidity and one card with doors / motion / alarms.
+- **In a room:** doors & locks, lights, AC, fans, curtains, switches, vacuum, alarm, valves, scenes, scripts (the owner's order still wins).
+- What the AJ Netweb Studio hides is hidden on the panel too; smoke, gas, leak and tamper alarms always show in the header.
+- **Door page, smart stations:** picture labelled "Last visitor" / "آخر زائر" (not refreshed); tap = live view + talk. Other stations unchanged.

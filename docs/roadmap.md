@@ -53,6 +53,9 @@ Now on 2.10.16-aj1 (latest 2.10).
       protocol id) + keep the old fields.
 - [ ] AJ Panel: stop computing its own player id (`ma_ajpanel_<mac>`) – look it up (protocol id → player id) and keep working
       with legacy ids; same in the client app (`ma.dart`), Installer (Rooms) and the AJ Netweb agent (`ma_ajpanel_*` filter, C1/C7).
+- [ ] **Adhan** (add-on that plays the call to prayer on the panels): it uses `mass_player_type` to find the players and
+      `play_announcement` to play – check that both still exist and mean the same after the player / protocol split, and that an
+      announcement on a group returns to the music.
 - [ ] AJ Cast: check against the 2.11 plugin/source API (models 1.1.264).
 - [ ] Groups: saved groups / "Everywhere" still work after the migration; HA `media_player` entities keep their names.
 - [ ] Test on the lab first: backup MA (`/data`), install 2.11-aj1 next to nothing else, 2 panels + 1 phone; way back =

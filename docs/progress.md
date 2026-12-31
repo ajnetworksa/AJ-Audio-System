@@ -61,6 +61,17 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-31 (later – "check" list)
+- **AJ Panel 0.24.0, Installer 0.8.1.** Same dashboard logic as AJ Netweb (`standards/DASHBOARD-RULES.md` D2, D4–D11): `features.scenes`,
+  Studio options (`exclude_entities`, `hidden_areas`, `room_access` from the AJ Netweb dashboard), home room first, floors by level then
+  name, rooms with sensors only are shown, room names cut only at a word end, order in a room = dashboard. Smart door stations: "Last visitor" picture, no polling (O20).
+- Security leftovers (BUG-055): adb commands need the adb shell (`CommandReceiver`), `/api/settings` JSON body only. **Installer 0.8.1 first, then panels.**
+- `/api/info`: `zigbee_role`, `zigbee_ezsp` (C1). Wi-Fi drop simulated with the real bridge class (BUG-056).
+- JVM tests +16, conformance runner waits for T1. **To check on the panels:** order of rooms and tiles, a Studio-hidden room, sensor-only room
+  page, "Last visitor", scripts/Installer against 0.24.0, Wi-Fi drop with Zigbee2MQTT, `ro.adb.secure` (below) – big landscape + 4" square, EN + AR.
+- **Does every panel ask before a new computer / phone may use adb?** Only sure for the Judian P8 (asked for AJ Panel's own key). `panel_inventory`
+  now records `ro.adb.secure`; see `troubleshoot.md`.
+
 ### 2026-12-31
 - **No fixed server address (AJ Panel 0.23.0, Installer 0.8.0, client 0.9.0).** The apps started with our lab address
   192.168.8.5; at a client that had to be deleted by hand. Now the address starts empty and **Find the server on this network**

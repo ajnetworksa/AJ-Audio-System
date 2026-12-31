@@ -104,3 +104,11 @@ Output thread … name AudioOut_D …
 | `Calling set_members on native player …` | MA is (re)building the group |
 | `OSError … 8097 … address already in use` | BUG-008 |
 | `Player unavailable: …` | device dropped off the network |
+
+## Is adb on a panel protected?
+The Installer (0.8.0+) and `tools\*.bat` update panels over adb port 5555. A protected panel shows **Allow debugging?** the first time a
+new phone or PC connects. Read only check: `adb -s <ip>:5555 shell getprop ro.adb.secure` (also in `panel_inventory`, file 01_device).
+- `1` = protected, asks once per phone / PC. Tick "Always allow" only for our own devices.
+- `0` or empty = **everyone on the home network can control the panel.** We cannot change this without the maker's firmware: keep such
+  panels in their own network (VLAN / IoT Wi-Fi) that guests' phones cannot reach.
+- Known: Judian P8 asks. Not checked yet: X8, S10A, M20, DSPPA, PX30, 4" Sznaner.

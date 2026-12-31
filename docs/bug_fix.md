@@ -316,3 +316,18 @@ rest queues), drops repeats and puts its own confirmation number into the comman
 at high priority. `/api/info` `zigbee_link` + Settings → Zigbee radio + log: messages, repeats (panel / serial too slow), slowest answer (network).
 Checked with zigbee-herdsman 11.3.0 against a simulated radio, 5 s freeze every 17 s: before = the same error after 17 s; now 100 s without a repeat, nothing lost.
 Verify on the panel: `zigbee_link` shows 0 (or few) repeated after a day. Limit: a pause longer than ~10 s, Wi-Fi loss or a panel restart still ends the session → keep the add-on's Watchdog on.
+
+## FIX-053
+**BUG-055** – `BootReceiver` starts the app after boot / update and nothing else. The commands moved to `CommandReceiver`, protected with
+`android.permission.DUMP` (the adb shell holds it, installed apps cannot get it). Scripts and Installer now address the **app**
+(`am broadcast -f 32 -p com.ajnetwork.ajpanel -a …`) instead of a class, so they work with old and new panels.
+**Installer 0.8.0 and older cannot send these commands to a 0.24.0 panel** (nothing happens, no error) → update the Installer and `tools\` first.
+`/api/settings` ignores the query string; values only in the JSON body (Installer ≥ 0.6.0 does that), no body → 400.
+Verify: `aj_tools` → 6 (restart) and `panel_standby` still work; Installer → panel tools → set up.
+
+## FIX-054
+**BUG-056** – connection and its relay change together under one lock; the end of an old connection no longer touches the new one.
+Checked with the real bridge class on a pseudo serial port + zigbee-herdsman 11.3.0: connection lost silently twice (no goodbye, like Wi-Fi
+gone), new connection each time: starts clean, 0 messages lost or doubled inside a session, nothing old delivered late. Short pauses
+(5 s, connection survives): nothing lost. **Limit:** what devices send between the loss and the new connection does not arrive (no
+difference to a coordinator on USB when Zigbee2MQTT restarts). Verify on a panel: router off for 1 minute, then `/api/info` `zigbee_bridge` = connected, `zigbee_link` counts on.
