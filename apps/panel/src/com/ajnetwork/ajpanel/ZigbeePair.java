@@ -25,7 +25,24 @@ final class ZigbeePair {
             JSONObject a = e.getValue().optJSONObject("attributes");
             m.put(id, a == null ? id : a.optString("friendly_name", id));
         }
+        // renamed switches: AJ Netweb Zigbee still knows them
+        JSONArray n = networks(states);
+        for (int i = 0; i < n.length(); i++) {
+            JSONObject x = n.optJSONObject(i); String id = x == null ? "" : x.optString("pairing_entity");
+            if (id.startsWith("switch.") && states.containsKey(id)) m.put(id, x.optString("name", id));
+        }
         return m;
+    }
+    private static JSONArray networks(Map<String, JSONObject> states) {
+        JSONObject s = states.get("sensor.ajnetweb_zigbee"), a = s == null ? null : s.optJSONObject("attributes");
+        JSONArray n = a == null ? null : a.optJSONArray("networks");
+        return n == null ? new JSONArray() : n;
+    }
+    /** the network that runs on this panel's radio, as AJ Netweb Zigbee tells it (null = not told) */
+    static JSONObject network(Map<String, JSONObject> states, Collection<String> myIps) {
+        JSONArray n = networks(states);
+        for (int i = 0; i < n.length(); i++) { JSONObject x = n.optJSONObject(i); if (x != null && myIps.contains(x.optString("panel"))) return x; }
+        return null;
     }
 
     /**
@@ -35,12 +52,9 @@ final class ZigbeePair {
     static String pick(Map<String, JSONObject> states, String saved, Collection<String> myIps) {
         Map<String, String> all = switches(states);
         if (saved != null && all.containsKey(saved)) return saved;
-        JSONObject s = states.get("sensor.ajnetweb_zigbee"), a = s == null ? null : s.optJSONObject("attributes");
-        JSONArray n = a == null ? null : a.optJSONArray("networks");
-        for (int i = 0; n != null && i < n.length(); i++) {
-            JSONObject x = n.optJSONObject(i);
-            if (x != null && myIps.contains(x.optString("panel")) && all.containsKey(x.optString("pairing_entity"))) return x.optString("pairing_entity");
-        }
+        JSONObject mine = network(states, myIps);
+        if (mine != null) return all.containsKey(mine.optString("pairing_entity")) ? mine.optString("pairing_entity") : "";   // not in HA yet: never another network's
+        if (networks(states).length() > 0) return "";       // AJ Netweb Zigbee does not know this panel: the only switch is somebody else's
         return all.size() == 1 ? all.keySet().iterator().next() : "";
     }
 

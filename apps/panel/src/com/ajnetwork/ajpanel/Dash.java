@@ -300,7 +300,8 @@ public class Dash {
         // HA labels: aj_hide everywhere; aj_<user> = allow-list for the panel signed in as <user>
         Map<String, JSONObject> areaObj = new HashMap<>();
         for (int i = 0; i < ha.areas.length(); i++) { JSONObject a = ha.areas.optJSONObject(i); if (a != null) areaObj.put(s(a, "area_id"), a); }
-        String mine = haUser == null || slug(haUser).isEmpty() ? "" : "aj_" + slug(haUser);
+        // (§1.2, D12) an admin is never limited, even when a label carries the admin's own name
+        String mine = ha.userAdmin || haUser == null || slug(haUser).isEmpty() ? "" : "aj_" + slug(haUser);
         d.label = mine;
         if (!mine.isEmpty()) {
             Set<String> all = new HashSet<>();
@@ -358,7 +359,10 @@ public class Dash {
             if (!domain.equals("weather")) {
                 labelsOf(r, lb); labelsOf(device, lb); labelsOf(areaObj.get(area), lb);
                 if (lb.contains("aj_hide")) continue;
-                if (d.restricted && !lb.contains(d.label) && !lb.contains("aj_all")) continue;
+                if (d.restricted && !lb.contains(d.label) && !lb.contains("aj_all")) {
+                    if (domain.equals("binary_sensor") && isSafety(dc)) d.safety.add(id);     // smoke, gas, leak: everyone (§4.5, D13)
+                    continue;
+                }
                 // cameras (C12): own rule – "all" / a list may reach beyond the allowed rooms
                 if (domain.equals("camera")) {
                     if (!d.feat.camera(id, area, d.allowedRooms) || roomsHide.contains(area)) continue;
@@ -375,7 +379,7 @@ public class Dash {
                 if (Boolean.TRUE.equals(sc) && d.allowedRooms != null && !d.allowedRooms.contains(area)) {
                     if (isNoise(id, s(attrs, "friendly_name")) || hasFields(attrs)) continue;
                     String sn = map(ov, "names", id);
-                    Tile t = new Tile(id, domain.equals("scene") ? SCENE : SCRIPT, sn.isEmpty() ? cleanName(s(attrs, "friendly_name"), "", id) : sn);
+                    Tile t = new Tile(id, domain.equals("scene") ? SCENE : SCRIPT, sn.isEmpty() ? cleanName(s(attrs, "friendly_name"), area.isEmpty() ? "" : areaName.get(area), id) : sn);
                     t.area = area; d.tiles.put(id, t); d.scenes.add(t);
                     continue;
                 }

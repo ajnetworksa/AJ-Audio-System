@@ -1,0 +1,233 @@
+{
+ "about": "What every AJ screen shows for each user of house.json (DASHBOARD-RULES.md §11) - identical in both repos.",
+ "users": {
+  "u_admin": {
+   "rooms": [
+    {"id": "pool", "name": "Pool", "tiles": [
+     {"entity_id": "lock.pool_door", "kind": "lock", "name": "Door"},
+     {"entity_id": "button.pool_door_relay", "kind": "gate", "name": "Door relay"},
+     {"entity_id": "cover.pool_garage", "kind": "gate", "name": "Garage"},
+     {"entity_id": "switch.pool_gate", "kind": "gate", "name": "Gate"},
+     {"entity_id": "vacuum.pool_robot", "kind": "vacuum", "name": "Robot"},
+     {"entity_id": "alarm_control_panel.pool", "kind": "alarm", "name": "Alarm"},
+     {"entity_id": "valve.pool_fill", "kind": "valve", "name": "Fill"}
+    ]},
+    {"id": "kitchen", "name": "Kitchen", "tiles": [
+     {"entity_id": "light.kitchen_counter", "kind": "light", "name": "Counter"},
+     {"entity_id": "light.kitchenette", "kind": "light", "name": "Kitchenette light"},
+     {"entity_id": "water_heater.kitchen", "kind": "heater", "name": "Boiler"},
+     {"entity_id": "switch.kitchen_kettle", "kind": "switch", "name": "Kettle"}
+    ]},
+    {"id": "majlis", "name": "Majlis", "tiles": [
+     {"entity_id": "light.majlis_chandelier", "kind": "dimmer", "name": "Chandelier"},
+     {"entity_id": "light.majlis", "kind": "light", "name": "Majlis"},
+     {"entity_id": "switch.majlis_spot", "kind": "light", "name": "Spot"},
+     {"entity_id": "light.majlis_wall", "kind": "light", "name": "Wall"},
+     {"entity_id": "climate.majlis_ac", "kind": "climate", "name": "AC"},
+     {"entity_id": "humidifier.majlis", "kind": "fan", "name": "Humidifier"},
+     {"entity_id": "fan.majlis_fan", "kind": "fan", "name": "Fan"},
+     {"entity_id": "cover.majlis_curtain", "kind": "cover", "name": "Curtain"},
+     {"entity_id": "switch.majlis_lamp_outlet", "kind": "switch", "name": "Lamp outlet"},
+     {"entity_id": "switch.majlis_tv_plug", "kind": "switch", "name": "TV plug"},
+     {"entity_id": "scene.majlis_guests", "kind": "scene", "name": "Guests"},
+     {"entity_id": "script.majlis_goodbye", "kind": "script", "name": "Goodbye"}
+    ]},
+    {"id": "bedroom", "name": "Bedroom", "tiles": [
+     {"entity_id": "light.bedroom_ceiling", "kind": "dimmer", "name": "Ceiling"},
+     {"entity_id": "cover.bedroom_blind", "kind": "cover", "name": "Blind"},
+     {"entity_id": "switch.panel_relay", "kind": "switch", "name": "Kitchen hood"},
+     {"entity_id": "scene.bedroom_sleep", "kind": "scene", "name": "Sleep"}
+    ]},
+    {"id": "staff_room", "name": "Staff room", "tiles": [
+     {"entity_id": "light.staff_room_lamp", "kind": "light", "name": "Lamp"}
+    ]},
+    {"id": "roof_deck", "name": "Roof deck", "tiles": []},
+    {"id": "driveway", "name": "Driveway", "tiles": []},
+    {"id": "store", "name": "Store", "tiles": [
+     {"entity_id": "light.for_everyone", "kind": "light", "name": "Porch"}
+    ]},
+    {"id": "", "name": "", "tiles": [
+     {"entity_id": "light.loose_lamp", "kind": "light", "name": "Loose Lamp"},
+     {"entity_id": "switch.not_in_registry", "kind": "switch", "name": "Generator"}
+    ]}
+   ],
+   "scenes": ["script.majlis_goodbye", "scene.majlis_guests", "scene.bedroom_sleep", "scene.house_welcome"],
+   "cameras": ["camera.driveway", "camera.majlis_door"],
+   "doors": [1, 2],
+   "alarms": ["binary_sensor.bedroom_smoke", "binary_sensor.kitchen_leak"]
+  },
+  "u_family": {
+   "rooms": [
+    {"id": "pool", "name": "Pool", "tiles": [
+     {"entity_id": "lock.pool_door", "kind": "lock", "name": "Door"},
+     {"entity_id": "button.pool_door_relay", "kind": "gate", "name": "Door relay"},
+     {"entity_id": "cover.pool_garage", "kind": "gate", "name": "Garage"},
+     {"entity_id": "switch.pool_gate", "kind": "gate", "name": "Gate"},
+     {"entity_id": "vacuum.pool_robot", "kind": "vacuum", "name": "Robot"},
+     {"entity_id": "alarm_control_panel.pool", "kind": "alarm", "name": "Alarm"},
+     {"entity_id": "valve.pool_fill", "kind": "valve", "name": "Fill"}
+    ]},
+    {"id": "kitchen", "name": "Kitchen", "tiles": [
+     {"entity_id": "light.kitchen_counter", "kind": "light", "name": "Counter"},
+     {"entity_id": "light.kitchenette", "kind": "light", "name": "Kitchenette light"},
+     {"entity_id": "water_heater.kitchen", "kind": "heater", "name": "Boiler"},
+     {"entity_id": "switch.kitchen_kettle", "kind": "switch", "name": "Kettle"}
+    ]},
+    {"id": "majlis", "name": "Majlis", "tiles": [
+     {"entity_id": "light.majlis_chandelier", "kind": "dimmer", "name": "Chandelier"},
+     {"entity_id": "light.majlis", "kind": "light", "name": "Majlis"},
+     {"entity_id": "switch.majlis_spot", "kind": "light", "name": "Spot"},
+     {"entity_id": "light.majlis_wall", "kind": "light", "name": "Wall"},
+     {"entity_id": "climate.majlis_ac", "kind": "climate", "name": "AC"},
+     {"entity_id": "humidifier.majlis", "kind": "fan", "name": "Humidifier"},
+     {"entity_id": "fan.majlis_fan", "kind": "fan", "name": "Fan"},
+     {"entity_id": "cover.majlis_curtain", "kind": "cover", "name": "Curtain"},
+     {"entity_id": "switch.majlis_lamp_outlet", "kind": "switch", "name": "Lamp outlet"},
+     {"entity_id": "switch.majlis_tv_plug", "kind": "switch", "name": "TV plug"},
+     {"entity_id": "scene.majlis_guests", "kind": "scene", "name": "Guests"},
+     {"entity_id": "script.majlis_goodbye", "kind": "script", "name": "Goodbye"}
+    ]},
+    {"id": "bedroom", "name": "Bedroom", "tiles": [
+     {"entity_id": "light.bedroom_ceiling", "kind": "dimmer", "name": "Ceiling"},
+     {"entity_id": "cover.bedroom_blind", "kind": "cover", "name": "Blind"},
+     {"entity_id": "switch.panel_relay", "kind": "switch", "name": "Kitchen hood"},
+     {"entity_id": "scene.bedroom_sleep", "kind": "scene", "name": "Sleep"}
+    ]},
+    {"id": "staff_room", "name": "Staff room", "tiles": [
+     {"entity_id": "light.staff_room_lamp", "kind": "light", "name": "Lamp"}
+    ]},
+    {"id": "roof_deck", "name": "Roof deck", "tiles": []},
+    {"id": "driveway", "name": "Driveway", "tiles": []},
+    {"id": "store", "name": "Store", "tiles": [
+     {"entity_id": "light.for_everyone", "kind": "light", "name": "Porch"}
+    ]},
+    {"id": "", "name": "", "tiles": [
+     {"entity_id": "light.loose_lamp", "kind": "light", "name": "Loose Lamp"},
+     {"entity_id": "switch.not_in_registry", "kind": "switch", "name": "Generator"}
+    ]}
+   ],
+   "scenes": ["script.majlis_goodbye", "scene.majlis_guests", "scene.bedroom_sleep", "scene.house_welcome"],
+   "cameras": ["camera.driveway", "camera.majlis_door"],
+   "doors": [1, 2],
+   "alarms": ["binary_sensor.bedroom_smoke", "binary_sensor.kitchen_leak"]
+  },
+  "u_rooms": {
+   "rooms": [
+    {"id": "bedroom", "name": "Bedroom", "tiles": [
+     {"entity_id": "light.bedroom_ceiling", "kind": "dimmer", "name": "Ceiling"},
+     {"entity_id": "cover.bedroom_blind", "kind": "cover", "name": "Blind"},
+     {"entity_id": "switch.panel_relay", "kind": "switch", "name": "Kitchen hood"},
+     {"entity_id": "scene.bedroom_sleep", "kind": "scene", "name": "Sleep"}
+    ]},
+    {"id": "kitchen", "name": "Kitchen", "tiles": [
+     {"entity_id": "light.kitchen_counter", "kind": "light", "name": "Counter"},
+     {"entity_id": "light.kitchenette", "kind": "light", "name": "Kitchenette light"},
+     {"entity_id": "water_heater.kitchen", "kind": "heater", "name": "Boiler"},
+     {"entity_id": "switch.kitchen_kettle", "kind": "switch", "name": "Kettle"}
+    ]},
+    {"id": "majlis", "name": "Majlis", "tiles": [
+     {"entity_id": "light.majlis_chandelier", "kind": "dimmer", "name": "Chandelier"},
+     {"entity_id": "light.majlis", "kind": "light", "name": "Majlis"},
+     {"entity_id": "switch.majlis_spot", "kind": "light", "name": "Spot"},
+     {"entity_id": "light.majlis_wall", "kind": "light", "name": "Wall"},
+     {"entity_id": "climate.majlis_ac", "kind": "climate", "name": "AC"},
+     {"entity_id": "humidifier.majlis", "kind": "fan", "name": "Humidifier"},
+     {"entity_id": "fan.majlis_fan", "kind": "fan", "name": "Fan"},
+     {"entity_id": "cover.majlis_curtain", "kind": "cover", "name": "Curtain"},
+     {"entity_id": "switch.majlis_lamp_outlet", "kind": "switch", "name": "Lamp outlet"},
+     {"entity_id": "switch.majlis_tv_plug", "kind": "switch", "name": "TV plug"},
+     {"entity_id": "scene.majlis_guests", "kind": "scene", "name": "Guests"},
+     {"entity_id": "script.majlis_goodbye", "kind": "script", "name": "Goodbye"}
+    ]}
+   ],
+   "scenes": ["script.majlis_goodbye", "scene.majlis_guests", "scene.bedroom_sleep"],
+   "cameras": ["camera.majlis_door"],
+   "doors": [1, 2],
+   "alarms": ["binary_sensor.bedroom_smoke", "binary_sensor.kitchen_leak"]
+  },
+  "u_label": {
+   "rooms": [
+    {"id": "kitchen", "name": "Kitchen", "tiles": [
+     {"entity_id": "switch.kitchen_kettle", "kind": "switch", "name": "Kettle"}
+    ]},
+    {"id": "bedroom", "name": "Bedroom", "tiles": [
+     {"entity_id": "switch.panel_relay", "kind": "switch", "name": "Kitchen hood"}
+    ]},
+    {"id": "staff_room", "name": "Staff room", "tiles": [
+     {"entity_id": "light.staff_room_lamp", "kind": "light", "name": "Lamp"}
+    ]},
+    {"id": "store", "name": "Store", "tiles": [
+     {"entity_id": "light.for_everyone", "kind": "light", "name": "Porch"}
+    ]}
+   ],
+   "scenes": [],
+   "cameras": [],
+   "doors": [1, 2],
+   "alarms": ["binary_sensor.bedroom_smoke", "binary_sensor.kitchen_leak"]
+  },
+  "u_guard": {
+   "rooms": [
+    {"id": "pool", "name": "Pool", "tiles": [
+     {"entity_id": "lock.pool_door", "kind": "lock", "name": "Door"},
+     {"entity_id": "button.pool_door_relay", "kind": "gate", "name": "Door relay"},
+     {"entity_id": "cover.pool_garage", "kind": "gate", "name": "Garage"},
+     {"entity_id": "switch.pool_gate", "kind": "gate", "name": "Gate"},
+     {"entity_id": "vacuum.pool_robot", "kind": "vacuum", "name": "Robot"},
+     {"entity_id": "alarm_control_panel.pool", "kind": "alarm", "name": "Alarm"},
+     {"entity_id": "valve.pool_fill", "kind": "valve", "name": "Fill"}
+    ]},
+    {"id": "kitchen", "name": "Kitchen", "tiles": [
+     {"entity_id": "light.kitchen_counter", "kind": "light", "name": "Counter"},
+     {"entity_id": "light.kitchenette", "kind": "light", "name": "Kitchenette light"},
+     {"entity_id": "water_heater.kitchen", "kind": "heater", "name": "Boiler"},
+     {"entity_id": "switch.kitchen_kettle", "kind": "switch", "name": "Kettle"}
+    ]},
+    {"id": "majlis", "name": "Majlis", "tiles": [
+     {"entity_id": "light.majlis_chandelier", "kind": "dimmer", "name": "Chandelier"},
+     {"entity_id": "light.majlis", "kind": "light", "name": "Majlis"},
+     {"entity_id": "switch.majlis_spot", "kind": "light", "name": "Spot"},
+     {"entity_id": "light.majlis_wall", "kind": "light", "name": "Wall"},
+     {"entity_id": "climate.majlis_ac", "kind": "climate", "name": "AC"},
+     {"entity_id": "humidifier.majlis", "kind": "fan", "name": "Humidifier"},
+     {"entity_id": "fan.majlis_fan", "kind": "fan", "name": "Fan"},
+     {"entity_id": "cover.majlis_curtain", "kind": "cover", "name": "Curtain"},
+     {"entity_id": "switch.majlis_lamp_outlet", "kind": "switch", "name": "Lamp outlet"},
+     {"entity_id": "switch.majlis_tv_plug", "kind": "switch", "name": "TV plug"},
+     {"entity_id": "script.majlis_goodbye", "kind": "script", "name": "Goodbye"}
+    ]},
+    {"id": "bedroom", "name": "Bedroom", "tiles": [
+     {"entity_id": "light.bedroom_ceiling", "kind": "dimmer", "name": "Ceiling"},
+     {"entity_id": "cover.bedroom_blind", "kind": "cover", "name": "Blind"},
+     {"entity_id": "switch.panel_relay", "kind": "switch", "name": "Kitchen hood"}
+    ]},
+    {"id": "staff_room", "name": "Staff room", "tiles": [
+     {"entity_id": "light.staff_room_lamp", "kind": "light", "name": "Lamp"}
+    ]},
+    {"id": "roof_deck", "name": "Roof deck", "tiles": []},
+    {"id": "driveway", "name": "Driveway", "tiles": []},
+    {"id": "store", "name": "Store", "tiles": [
+     {"entity_id": "light.for_everyone", "kind": "light", "name": "Porch"}
+    ]},
+    {"id": "", "name": "", "tiles": [
+     {"entity_id": "light.loose_lamp", "kind": "light", "name": "Loose Lamp"},
+     {"entity_id": "switch.not_in_registry", "kind": "switch", "name": "Generator"}
+    ]}
+   ],
+   "scenes": ["script.majlis_goodbye", "scene.house_unlabelled"],
+   "cameras": ["camera.driveway"],
+   "doors": [1],
+   "alarms": ["binary_sensor.bedroom_smoke", "binary_sensor.kitchen_leak"]
+  },
+  "u_far": {
+   "rooms": [
+    {"id": "store", "name": "Store", "tiles": [
+     {"entity_id": "light.for_everyone", "kind": "light", "name": "Porch"}
+    ]}
+   ],
+   "scenes": ["script.majlis_goodbye", "scene.majlis_guests", "scene.bedroom_sleep", "scene.house_unlabelled", "scene.house_welcome"],
+   "cameras": ["camera.driveway", "camera.majlis_door"],
+   "doors": [],
+   "alarms": ["binary_sensor.bedroom_smoke", "binary_sensor.kitchen_leak"]
+  }
+ }
+}

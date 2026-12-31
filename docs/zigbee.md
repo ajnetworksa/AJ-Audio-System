@@ -252,3 +252,11 @@ Phone app `apps/zigbee-survey` (com.ajnetwork.ajzigbee, Android 7+): answers "ho
 5. Leave it running for 24 h, then read `/api/info`: `zigbee_drops` 0, `zigbee_link` 0 repeated, `net_drops` 0.
 - Reading `net_last_drop`: "router answered, Home Assistant did not" = server side (cable, switch, restart) · "router did not answer either" = the panel's own
   Wi-Fi / cable, or the router. Connection by Wi-Fi shows the signal; below about -70 dBm is too weak for a coordinator.
+
+## Test the pairing button (C19, AJ Panel 0.25.1 + AJ Netweb Zigbee 0.2.0)
+Home Assistant → Developer tools → States → `sensor.ajnetweb_zigbee`: the network must show this panel's IP as `panel` and a `pairing_entity`.
+1. Panel → Settings (installer PIN) → Zigbee radio → **Pair a new device**: button changes to *Stop pairing (4:13)*, `pairing` in the sensor becomes true for this network only.
+2. Put a device in pairing mode: "✓ <name>" appears on the panel within a minute.
+3. **Stop pairing**: the sensor shows pairing off within 15 s.
+4. Home with two networks: repeat on the second panel – only its own network opens.
+5. Restart Home Assistant, open the page at once: "not ready yet – wait a minute", or the button; never the other network.

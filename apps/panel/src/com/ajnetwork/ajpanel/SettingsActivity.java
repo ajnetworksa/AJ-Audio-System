@@ -462,6 +462,10 @@ public class SettingsActivity extends Activity implements PanelService.Listener 
         DashHub hub = hub(); Ha ha = hub == null ? null : hub.ha;
         if (ha == null || !ha.connected) { small(box, Lang.tr("Pairing from the panel needs Home Assistant (Settings → Sign in).")); return; }
         java.util.Map<String, String> all = ZigbeePair.switches(ha.states);
+        org.json.JSONObject net = ZigbeePair.network(ha.states, myIps());
+        if (net != null && !all.containsKey(net.optString("pairing_entity")) && cfg.prefs().getString("zigbee_pair_entity", "").isEmpty()) {
+            small(box, Lang.tr("This panel's Zigbee network is not ready in Home Assistant yet – wait a minute and open this page again.")); return;
+        }
         if (all.isEmpty()) { small(box, Lang.tr("No Zigbee2MQTT found in Home Assistant yet (its \"Permit join\" switch is missing).")); return; }
         String ent = ZigbeePair.pick(ha.states, cfg.prefs().getString("zigbee_pair_entity", ""), myIps());
         Runnable choose = () -> {

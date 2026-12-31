@@ -503,6 +503,13 @@ JSONObject house = readJson(new File(dir, "house.json")), users = readJson(new F
         check(ZigbeePair.pick(zs, "switch.zigbee2mqtt_bridge_permit_join_2", ips).endsWith("_2"), "pairing: the installer's choice");
         zs.put("sensor.ajnetweb_zigbee", new JSONObject("{\"attributes\":{\"networks\":[{\"panel\":\"192.168.8.21\",\"pairing_entity\":\"switch.zigbee2mqtt_bridge_permit_join\"},{\"panel\":\"192.168.8.20\",\"pairing_entity\":\"switch.zigbee2mqtt_bridge_permit_join_2\"}]}}"));
         check(ZigbeePair.pick(zs, "", ips).endsWith("_2"), "pairing: AJ Netweb Zigbee tells which one by the panel's address");
+        zs.put("sensor.ajnetweb_zigbee", new JSONObject("{\"attributes\":{\"networks\":[{\"name\":\"Ground\",\"panel\":\"192.168.8.20\",\"pairing_entity\":\"switch.pair_ground\"}]}}"));
+        check(ZigbeePair.pick(zs, "", ips).isEmpty(), "pairing: our switch not in HA yet = never another network's");
+        zs.put("switch.pair_ground", new JSONObject());
+        check(ZigbeePair.pick(zs, "", ips).equals("switch.pair_ground"), "pairing: a renamed switch is found");
+        zs.remove("switch.pair_ground"); zs.remove("switch.zigbee2mqtt_bridge_permit_join_2");
+        zs.put("sensor.ajnetweb_zigbee", new JSONObject("{\"attributes\":{\"networks\":[{\"panel\":\"192.168.8.21\",\"pairing_entity\":\"switch.zigbee2mqtt_bridge_permit_join\"}]}}"));
+        check(ZigbeePair.pick(zs, "", ips).isEmpty(), "pairing: the only switch belongs to another panel = ask");
         check(ZigbeePair.joined(new JSONArray("[{\"id\":\"a\",\"name\":\"Old\"},{\"id\":\"b\",\"name\":\"Door sensor\",\"name_by_user\":null}]"), Arrays.asList("a")).toString().equals("[Door sensor]"), "pairing: shows the new device");
 
         // 0.22: the panel confirms the radio's messages itself (BUG-054)

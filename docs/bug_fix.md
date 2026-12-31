@@ -331,3 +331,12 @@ Checked with the real bridge class on a pseudo serial port + zigbee-herdsman 11.
 gone), new connection each time: starts clean, 0 messages lost or doubled inside a session, nothing old delivered late. Short pauses
 (5 s, connection survives): nothing lost. **Limit:** what devices send between the loss and the new connection does not arrive (no
 difference to a coordinator on USB when Zigbee2MQTT restarts). Verify on a panel: router off for 1 minute, then `/api/info` `zigbee_bridge` = connected, `zigbee_link` counts on.
+
+## FIX-055
+**BUG-058** – admins skip the user label; safety alarms are collected before the label check (`aj_hide` still hides them); scene names always lose their room name.
+Verify: HaTest "conformance" – 24 checks, 6 users; they failed for `u_admin`, `u_label`, `u_far` before the fix.
+
+## FIX-056
+**BUG-059** – `ZigbeePair`: the network AJ Netweb Zigbee names for this panel's address wins; its switch not there yet → "wait a minute", never another network;
+panel not listed → the installer chooses. Renamed switches are taken from the sensor. Without that add-on nothing changes.
+Verify on a panel with AJ Netweb Zigbee ≥ 0.2.0: `zigbee.md`, "Test the pairing button".

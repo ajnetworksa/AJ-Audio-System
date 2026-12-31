@@ -394,6 +394,7 @@ public final class Lang {
         r("Pair a new device", "إقران جهاز جديد");
         r("Stop pairing", "إيقاف الإقران");
         r("Pairing is open – put the new device in pairing mode, close to this panel.", "الإقران مفتوح – ضع الجهاز الجديد في وضع الإقران بالقرب من هذه اللوحة.");
+        r("This panel's Zigbee network is not ready in Home Assistant yet – wait a minute and open this page again.", "شبكة Zigbee الخاصة بهذه اللوحة غير جاهزة في Home Assistant بعد – انتظر دقيقة ثم افتح هذه الصفحة مرة أخرى.");
         r("Zigbee2MQTT is not running.", "Zigbee2MQTT لا يعمل.");
         r("Other Zigbee2MQTT", "شبكة Zigbee2MQTT أخرى");
         r("Choose this panel's Zigbee2MQTT", "اختر Zigbee2MQTT الخاص بهذه اللوحة");

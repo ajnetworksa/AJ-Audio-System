@@ -68,6 +68,10 @@ Status: `TODO` (not recorded) · `READY` (recorded, current) · `RE-RECORD` (ste
 | D2 | **Guest pass** | create a pass, share, expire | – | TODO |
 | D3 | **Door station on the phone** | ring notification, answer, open | – | TODO |
 | D4 | **Music card in the dashboard (O17)** | play, pause, volume, search, my playlists | – | TODO (when built) |
+| D5 | **Scenes that belong to no room** | why a scene is missing on phone and panel · Home Assistant → scene → label **AJ show** · it appears on the Scenes page | Dashboard 3.25.0 | TODO |
+| D6 | **Who sees what (labels)** | **AJ hide** = nobody sees it · **AJ <user>** (e.g. AJ kitchen) = that user sees only things with this label · **AJ all** = also visible to those users · smoke, gas and leak alarms always show, admins are not limited | Dashboard 3.25.0, Panel 0.25.1 | TODO |
+| D7 | **Share usage data (your choice)** | where the option is, off by default, what it means, switch it off again | Remote Access 1.6.0 | TODO |
+| D8 | **Your remote address has changed** | only for homes moved to Cloudflare: the new address, change it in the Home Assistant app, sign in | Remote Access 1.6.0 | TODO |
 
 ---
 

@@ -1,4 +1,4 @@
-# AJ Dashboard Logic Standard (DLS) – version 2, 2026-12-31
+# AJ Dashboard Logic Standard (DLS) – version 4, 2026-12-31
 
 **One set of rules for every screen that shows a home.** It applies to:
 
@@ -178,7 +178,10 @@ These rules **hide** things on screens. Home Assistant does not stop a normal us
   `scenes`, `cameras`, `doors`, `alarms`, in display order.
 - Each implementation has a test that builds its model from `house.json` and compares with `expected.json`:
   dashboard → `ajnetweb-ui/test/`, panel → `apps/panel/test/HaTest.java`, phone → `test/` (Dart). Same two files in
-  both repos (identical copies, like this one). Until they exist: §12 T1/T2.
+  both repos (identical copies, like this one). Dashboard test: `ajnetweb-ui/test/conformance.test.mjs`
+  (`AJN_PRINT=1 node test/conformance.test.mjs` prints what the dashboard shows now). Tile names in rooms and the order of
+  `scenes` / `cameras` use the names of §6 (without the room name), also for things outside the allowed rooms.
+  A rule changes → first this text, then `expected.json` by hand, then the code.
 - Keys the panel test reads (v2). `house.json`: `floors`, `areas`, `devices`, `entities`, `states` = lists exactly as Home
   Assistant's websocket returns them; `users[{id, name, is_admin}]`; `options` = the Studio options (optional).
   `expected.json`: `users.<id>` → the lists above; `kind` = the "Panel tile" column of §3; `scenes`, `cameras`, `alarms` =
@@ -187,22 +190,28 @@ These rules **hide** things on screens. Home Assistant does not stop a normal us
 ## 12. Known differences today (fix list)
 | # | Difference | Rule | Fix in |
 |---|---|---|---|
-| D1 | Labels `aj_hide`, `aj_<user>`, `aj_all`, `aj_show` work only on the panel | §2.6, §4.2, §4.4 | AJ Netweb chat: model.js/dashboard.js read entity/device/area labels |
+| D1 | ~~Labels `aj_hide`, `aj_<user>`, `aj_all`, `aj_show` work only on the panel~~ | §2.6, §4.2, §4.4 | ✅ Dashboard 3.25.0 |
 | D2 | ~~Panel shows `input_boolean` as a switch; dashboard doesn't~~ | §3 last row | ✅ AJ Panel 0.24.0 (to check on the panels) |
-| D3 | Dashboard does not skip the §2.3 platforms (e.g. `mobile_app` phone sensors, `sun`) | §2.3 | AJ Netweb chat |
-| D4 | Both drop the room name without a word boundary ("Kitchenette" → "Ette"); panel strips `\|`, dashboard doesn't | §6.2 | panel ✅ 0.24.0; AJ Netweb chat: dashboard |
+| D3 | ~~Dashboard does not skip the §2.3 platforms (e.g. `mobile_app` phone sensors, `sun`)~~ | §2.3 | ✅ Dashboard 3.25.0 (media players stay on the Music page) |
+| D4 | Both drop the room name without a word boundary ("Kitchenette" → "Ette"); panel strips `\|`, dashboard doesn't | §6.2 | ✅ panel 0.24.0, dashboard 3.25.0 |
 | D5 | ~~Panel sorts floors with the same level by room name only, not floor name~~ | §5 order 3 | ✅ AJ Panel 0.24.0 (to check on the panels) |
-| D6 | Empty rooms: dashboard drops camera-only rooms, panel drops sensor-only rooms | §5 "A room is shown" | panel ✅ 0.24.0; AJ Netweb chat: camera-only rooms |
+| D6 | Empty rooms: dashboard drops camera-only rooms, panel drops sensor-only rooms | §5 "A room is shown" | ✅ panel 0.24.0, dashboard 3.25.0 |
 | D7 | ~~Dashboard lists the user's `home` room first; panel only opens on it~~ | §5 order 1 | ✅ AJ Panel 0.24.0 (to check on the panels) |
 | D8 | ~~Panel ignores `features.scenes` (O19)~~ | §4.4 | ✅ AJ Panel 0.24.0 (to check on the panels) |
 | D9 | ~~Panel ignores Studio `exclude_entities` / `hidden_areas` / `room_access` (O4)~~ | §2.7, §4.1 | ✅ AJ Panel 0.24.0 (to check on the panels) |
 | D10 | ~~Panel polls the door picture of smart stations (`snapshot: "last_event"`) as if live (O20)~~ | §8 Door station | ✅ AJ Panel 0.24.0 (to check on the panels) |
-| T1 | Conformance fixture + dashboard test missing | §11 | AJ Netweb chat (master) |
+| T1 | ~~Conformance fixture + dashboard test missing~~ | §11 | ✅ Dashboard 3.25.0: `conformance/house.json`, `expected.json` (6 users); dashboard passes all |
 | D11 | Panel sorted the kinds in a room in its own order and did not treat `tamper` as a safety alarm | §7, §3, §4.5 | ✅ AJ Panel 0.24.0 |
 | T2 | ~~Panel conformance test missing~~ | §11 | ✅ runner in HaTest, starts by itself when the two files (T1, format in §11) are there |
+| D12 | ~~Panel limits an **admin** too when the label `aj_<admin name>` exists (the admin then sees only the labelled things)~~ | §1.2, §4.2 | ✅ AJ Panel 0.25.1 (test home passes) |
+| D13 | ~~Panel hides safety alarms without the user's label from a label-restricted user~~ | §4.5 | ✅ AJ Panel 0.25.1 (test home passes) |
+| D14 | ~~Panel keeps the room name in scene names of rooms outside the allowed ones, so the Scenes list is sorted differently~~ | §6, §7 | ✅ AJ Panel 0.25.1 (test home passes) |
+| D15 | ~~Dashboard showed safety alarms only of the allowed, visible rooms~~ | §4.5 | ✅ Dashboard 3.25.0 |
 
 ## 13. Change log
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-12-31 | First version: written from model.js / dashboard.js (master) and Dash.java as they are on 2026-12-31; differences D1–D10, T1–T2 |
 | 2 | 2026-12-31 | Panel side of D2, D4–D10 and T2 done in AJ Panel 0.24.0; D11 found and fixed; §11 names the keys of the conformance files |
+| 3 | 2026-12-31 | Dashboard side of D1, D3, D4, D6, D15 and T1 done in Dashboard Suite 3.25.0; the test home found D12–D14 on the panel |
+| 4 | 2026-12-31 | D12–D14 done in AJ Panel 0.25.1: panel and dashboard both pass the test home for all 6 users |

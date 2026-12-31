@@ -62,6 +62,11 @@ Newest entries on top. Decisions are `D-###`.
 
 ## Log
 
+### 2026-12-31 (night – O29, O30)
+- **AJ Panel 0.25.1:** shared test home from AJ Netweb copied (`standards/conformance`), D12–D14 fixed (BUG-058): panel and dashboard now show the same for all 6 test users.
+- Pairing button checked against AJ Netweb Zigbee 0.2.0 (C19): two mistakes found and fixed (BUG-059). **Real pairing on a panel still to test** – steps in `zigbee.md`.
+- Customer video rows D5–D8 (O26, O30).
+
 ### 2026-12-31 (evening – Zigbee2MQTT stopped again)
 - P8 .20 (0.22.0), 19.5 h after the start: `TCP socket error: read ETIMEDOUT` 09:17:55 → `Adapter disconnected, stopping`. Not BUG-054 (0 repeats, 0 damaged). The
   panel app ran on (uptime since 30 Dec 13:45), so the **network** between panel and Home Assistant was gone; which side is unknown → BUG-057.
