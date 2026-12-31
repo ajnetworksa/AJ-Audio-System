@@ -75,6 +75,11 @@ Map: `..\README.md`. **Shared contracts: `..\INTEGRATION.md` – see §7.**
    on the panel, phone app or server) adds or updates its row in `docs/customer-videos.md` in the same commit and marks videos
    whose steps changed `RE-RECORD`. A customer-visible feature without its video row is not finished.
 
+12. **Standards for every change and every screen.** Follow [`docs/standards/WORKFLOW.md`](docs/standards/WORKFLOW.md) step by step
+   (start, test, document, version, commit, hand-over) and, for anything a screen shows, [`docs/standards/DASHBOARD-RULES.md`](docs/standards/DASHBOARD-RULES.md):
+   the panel, the AJ Netweb dashboard and the phone app must show the same rooms, devices, names, order, scenes, cameras and doors
+   for the same HA user. Both files are identical copies of the ones in `aj-netweb-addon/docs/standards/` – change both together.
+
 ## 4. Key technical facts (learned the hard way)
 
 - **Music Assistant API**: `POST /api` body `{"message_id","command","args"}`, header `Authorization: Bearer <token>`. Login: `auth/login(username,password,provider_id,device_name)`. Grouping: `players/cmd/set_members(target_player, player_ids_to_add, player_ids_to_remove)`, `players/cmd/group_many`, `players/cmd/ungroup`. Volume: `players/cmd/volume_set`, `players/cmd/group_volume`. Play: `player_queues/play_media(queue_id, media, option, …, user)`.
