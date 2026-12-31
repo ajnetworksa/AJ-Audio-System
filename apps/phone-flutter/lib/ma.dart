@@ -71,7 +71,7 @@ class MaException implements Exception {
 }
 
 class Ma {
-  String base; // http://192.168.8.5:8095
+  String base; // e.g. http://192.168.1.10:8095 (typed or found)
   String token;
   Ma(this.base, this.token);
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ma.dart';
 import 'home.dart';
+import 'find_server.dart';
 
 /// AJ Network Solutions brand (D-021)
 const accent = Color(0xFF6BBC46); // logo green
@@ -59,7 +60,7 @@ class _StartState extends State<Start> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
-      final base = p.getString('base') ?? 'http://192.168.8.5:8095';
+      final base = p.getString('base') ?? '';   // no fixed address: typed or found
       final token = p.getString('token') ?? '';
       setState(() {
         ma = Ma(base, token);
@@ -89,13 +90,41 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  late final server = TextEditingController(text: widget.ma.base);
+  late final server = TextEditingController(text: widget.ma.base.replaceFirst('http://', ''));
   final user = TextEditingController();
   final pass = TextEditingController();
   String error = '';
   bool busy = false;
+  bool finding = false;
+
+  /// look for Music Assistant on this phone's network and put its address in the field
+  Future<void> find() async {
+    setState(() { finding = true; error = ''; });
+    final found = await FindServer.scan();
+    if (!mounted) return;
+    setState(() => finding = false);
+    if (found.isEmpty) {
+      setState(() => error = 'No music server found on this network. Check that this phone is on the home Wi-Fi, or type the address.');
+      return;
+    }
+    var pick = found.first;
+    if (found.length > 1) {
+      final r = await showDialog<String>(
+          context: context,
+          builder: (c) => SimpleDialog(title: const Text('Which music server?'), children: [
+                for (final ip in found) SimpleDialogOption(onPressed: () => Navigator.pop(c, ip), child: Text(ip, style: const TextStyle(fontSize: 16))),
+              ]));
+      if (r == null) return;
+      pick = r;
+    }
+    setState(() => server.text = pick);
+  }
 
   Future<void> go() async {
+    if (server.text.trim().isEmpty) {
+      setState(() => error = 'Type the server address or tap "Find the server".');
+      return;
+    }
     setState(() { busy = true; error = ''; });
     try {
       var b = server.text.trim();
@@ -123,7 +152,15 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 6),
           const Text('Sign in to your music system', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
           const SizedBox(height: 20),
-          TextField(controller: server, decoration: const InputDecoration(labelText: 'Server (Music Assistant)')),
+          TextField(controller: server, decoration: const InputDecoration(labelText: 'Server (Music Assistant)', hintText: 'e.g. 192.168.1.10')),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: finding || busy ? null : find,
+              icon: finding ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.travel_explore, size: 18),
+              label: Text(finding ? 'Searching this network…' : 'Find the server on this network'),
+            ),
+          ),
           TextField(controller: user, decoration: const InputDecoration(labelText: 'Username')),
           TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
           const SizedBox(height: 20),
