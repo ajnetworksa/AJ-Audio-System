@@ -102,6 +102,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
         breaks = new Breaks(this, ma, cfg);
         hub = new DashHub(this, cfg);
         http = new PanelHttp(this, cfg);
+        net = new NetWatch(this, cfg); net.start();
         http.start();
         AjOnly.apply(this);
         bridge = new DlnaMetaBridge(this, paused -> {
@@ -499,6 +500,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
     }
 
     ZigbeeBridge zigbee;
+    private NetWatch net;
     /** Home Assistant connection + generated dashboard (HomeActivity, /api/dashboard) */
     public DashHub hub;
     ShareBubble shareBubble;
@@ -518,6 +520,7 @@ public class PanelService extends Service implements SnapProcess.Listener {
     @Override public void onDestroy() {
         running = false;
         if (zigbee != null) zigbee.stop();
+        if (net != null) net.stop();
         if (hub != null) hub.stop();
         if (poller != null) poller.interrupt();
         snap.stop();

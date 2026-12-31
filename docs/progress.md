@@ -41,6 +41,7 @@ Newest entries on top. Decisions are `D-###`.
 - **D-016** (2026-11-11) "Take a break": saved groups are MA **dynamic sync groups** (members = preset pulled in on play, removable per session, dissolve on stop – checked in sync_group/player.py). Break = `set_members(remove=[me])` + panel stores {group, until/mode}; at expiry `set_members(add=[me])` if the session still runs; while on a break the panel removes itself again if a new session pulls it in. Works on stock MA; moves server-side into ajsnap later so it survives panel reboots/offline.
 - **D-018** (2026-11-12) Android "any app → group" = AJ Audio Client capture → MA AriaCast Receiver (WebSocket PCM) + `select_source`; Media output stays Cast/Bluetooth-only (BUG-017). Apps renamed **AJ Audio Client** / **AJ Audio Installer**.
 - **D-032** (2026-12-29) Standby screen = own file per panel (video / GIF / picture) or the clock; night always the clock; silent; customer branding is the customer's choice, never set by default.
+- **D-033** (2026-12-31) Wall panels are the Zigbee coordinators, also at clients – no separate coordinator (owner). Coordinator panel by network cable, AJ Netweb Zigbee as the add-on (`zigbee.md`, checklist).
 - **D-031** (2026-12-29) Panels look like our own product through AJ Panel alone, no separate launcher / settings app: device owner (extends D-024: home screen, status bar, lock screen) after the Judian account app is gone; every step reversible, no root.
 - **D-030** (2026-12-25) Rooms without speaker cable = network speakers played by Music Assistant (AirPlay first, Google Cast second – no vendor API), the panel is paired 1:1 with its room's speaker (INTEGRATION C18). The panel's own MA player stays connected but hidden (identity, monitoring). In one house do not mix panel amplifiers and IP speakers if rooms must play in sync.
 - **D-029** (2026-11-24) Zigbee2MQTT on the panels = new EmberZNet 7.4+ NCP firmware on the radio, flashed through its own serial bootloader over the AJ Panel bridge – tested on the spare S10A_EN (192.168.8.60) first (not the X8), only after a read-only probe (chip, bootloader) and a fresh network backup; way back = network backup, another .gbl, Tuya image if found, SWD dump. For several panels: one coordinator + panels as routers preferred over one Z2M instance per panel.
@@ -60,6 +61,13 @@ Newest entries on top. Decisions are `D-###`.
 - **D-012** (2026-11-09) Git repo local in `AJ-Audio-System`, owner pushes manually to GitHub.
 
 ## Log
+
+### 2026-12-31 (evening – Zigbee2MQTT stopped again)
+- P8 .20 (0.22.0), 19.5 h after the start: `TCP socket error: read ETIMEDOUT` 09:17:55 → `Adapter disconnected, stopping`. Not BUG-054 (0 repeats, 0 damaged). The
+  panel app ran on (uptime since 30 Dec 13:45), so the **network** between panel and Home Assistant was gone; which side is unknown → BUG-057.
+- **D-033 (owner): wall panels are the Zigbee coordinators, no separate coordinator.** Checklist for a client's house: `zigbee.md`.
+- **AJ Panel 0.25.0**: `NetWatch` + `/api/info` `net`, `net_drops`, `net_last_drop`, `zigbee_drops`, `zigbee_last_drop` name the side that failed. Compiled, JVM test
+  passes; **to check on a panel**: pull the network cable / router off for 1 minute, read `net_last_drop`.
 
 ### 2026-12-31 (later – "check" list)
 - **AJ Panel 0.24.0, Installer 0.8.1.** Same dashboard logic as AJ Netweb (`standards/DASHBOARD-RULES.md` D2, D4–D11): `features.scenes`,

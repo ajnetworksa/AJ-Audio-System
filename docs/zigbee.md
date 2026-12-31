@@ -241,3 +241,14 @@ Phone app `apps/zigbee-survey` (com.ajnetwork.ajzigbee, Android 7+): answers "ho
 - **HA side:** ZHA through the HA websocket (long-lived token: `zha/network/settings`, `zha/devices` incl. neighbours, `zha/device`, channel use from the ZHA config-entry diagnostics); Zigbee2MQTT through its frontend websocket `ws://host:8080/api` (bridge/info, bridge/devices, linkquality, `bridge/request/networkmap`), several instances.
 - **Advice:** grades (RSSI ≥ −70 good / −85 fair; LQI ≥ 150 / 80), heat map, ★ suggested router spots (clusters of poor spots, 40 % towards good coverage), planning estimate from floor area + wall type, quietest channel from noise + Wi-Fi (Wi-Fi ch 6 here → Zigbee 15/20/25), coordinator sizing (one coordinator per network; second network only > ~150 devices or separate building).
 - Protocol code tested on a JVM against simulated sticks (`apps/zigbee-survey/test/RadioTest.java`, also in CI). **Not yet tested with the real sticks.**
+
+## Panel as the Zigbee coordinator in a client's house (D-033) – checklist
+1. **Network cable to the coordinator panel** (P8 and X8 have a working Ethernet port, seen on .194 and .165; other models: check `eth0` in `panel_inventory`).
+   Home Assistant by cable too. `/api/info` `net` must say `cable`.
+2. Fixed IP for panel and Home Assistant in the router; `zigbee_z2m.bat <panel ip> -ha <Home Assistant ip>`.
+3. **AJ Netweb Zigbee** as the add-on: it starts Zigbee2MQTT again by itself 5 s after a loss (at most 5 min between tries, never gives up).
+   With the normal Zigbee2MQTT add-on: configuration `watchdog: default`.
+4. Test before handing over: pull the panel's cable for 1 minute → devices work again without touching anything. Restart the router → same.
+5. Leave it running for 24 h, then read `/api/info`: `zigbee_drops` 0, `zigbee_link` 0 repeated, `net_drops` 0.
+- Reading `net_last_drop`: "router answered, Home Assistant did not" = server side (cable, switch, restart) · "router did not answer either" = the panel's own
+  Wi-Fi / cable, or the router. Connection by Wi-Fi shows the signal; below about -70 dBm is too weak for a coordinator.

@@ -18,6 +18,8 @@ public class ZigbeeBridge {
     public static volatile String status = "off";
     public static volatile String client = "";
     public static volatile long rx, tx;   // bytes radio->HA, HA->radio
+    /** connections that ended since the app started, and the last one (time · why) */
+    static volatile int drops; static volatile String lastDrop = "";
     static volatile String nativeDir = "";  // where Android unpacked libajtty.so
 
     private final String tty, allow;
@@ -132,6 +134,7 @@ public class ZigbeeBridge {
                 s.setKeepAlive(true);
                 // one client only – the newest wins. Each connection has its own relay: nothing of the old one reaches the new one
                 Socket old;
+                if (cur != null) { drops++; lastDrop = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " · connected again, the old connection was dead"; }
                 synchronized (clients) { old = cur; relay = relayOn ? newRelay(s) : null; cur = s; }
                 closeQuiet(old);
                 sessRx = 0; sessTx = 0; firstRx.setLength(0); firstTx.setLength(0);
@@ -239,6 +242,7 @@ public class ZigbeeBridge {
         closeQuiet(s);
         // the client may already be back on a new connection (Wi-Fi drop): then this is old news
         synchronized (clients) { if (cur != s) return; cur = null; client = ""; }
+        drops++; lastDrop = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " · " + (e == null ? "closed by Home Assistant" : String.valueOf(e.getMessage()));
         if (run) {
             status = "waiting for Home Assistant on port " + port + " (last client left" + (e == null ? "" : ": " + e.getMessage()) + ")";
             Log.i("zigbee bridge: " + status);
